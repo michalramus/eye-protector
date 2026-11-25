@@ -164,3 +164,7 @@ Set it back afterwards.
 - [ ] Both shields at once: with Eye Protector's overlay up, let Curfew's
       shield come up. Pass: Curfew stays on top and focused, Eye Protector's
       overlay is covered, and there is no flicker or focus ping-pong
+- [ ] Quit from the menu bar popover shows the whole challenge: click
+      "Quit Eye Protector". Pass: the popover widens and the entire challenge
+      string is readable, with nothing clipped at either edge; cancelling
+      returns it to its normal width
