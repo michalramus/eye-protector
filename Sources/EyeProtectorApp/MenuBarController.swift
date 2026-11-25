@@ -21,9 +21,10 @@ final class MenuBarController {
         item.button?.action = #selector(togglePopover)
 
         popover.behavior = .transient
-        popover.contentViewController = NSHostingController(
-            rootView: SettingsView(model: settings)
-        )
+        let host = NSHostingController(rootView: SettingsView(model: settings))
+        // Popover follows the content's size, which grows with the challenge.
+        host.sizingOptions = .preferredContentSize
+        popover.contentViewController = host
 
         settings.onChallengeActiveChange = { [weak popover] isActive in
             // A transient popover closes on the first click elsewhere, which

@@ -172,7 +172,13 @@ struct SettingsView: View {
                 Button("Quit Eye Protector", action: model.beginQuitChallenge)
             }
         }
-        .padding(16)
-        .frame(width: 280)
+        .padding(Self.padding)
+        // Wider while the challenge shows: it is a fixed 420 and would be
+        // clipped at the popover's normal width, leaving it unreadable.
+        .frame(width: model.quitChallenge == nil
+            ? 280
+            : ChallengeView.width + 2 * Self.padding)
     }
+
+    private static let padding: CGFloat = 16
 }

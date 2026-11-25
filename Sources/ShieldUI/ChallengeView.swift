@@ -109,7 +109,10 @@ public struct ChallengeView: View {
         // Fixed rather than a maximum: under a narrow width proposal the
         // challenge string, which has nothing to break on, wraps to one
         // character per line and the panel becomes two thousand points tall.
-        .frame(width: 420)
+        .frame(width: Self.width)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
     }
+
+    /// Public so a host narrower than this can widen itself rather than clip.
+    public static let width: CGFloat = 420
 }
