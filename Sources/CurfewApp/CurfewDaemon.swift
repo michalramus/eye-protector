@@ -210,6 +210,7 @@ final class CurfewDaemon: Sendable {
     ) -> CurfewStatus {
         let period = policy.schedule.period(at: now)
         let grace = policy.schedule.grace(for: period)
+        let journalDirectory = resolveJournalDirectory(box.config)
 
         switch decision {
         case .shielded(let reason):
@@ -221,7 +222,8 @@ final class CurfewDaemon: Sendable {
                 raisesAt: nil,
                 grace: grace,
                 unlockCount: box.state.unlockCount,
-                now: now
+                now: now,
+                journalDirectory: journalDirectory
             )
         case .warning(let raisesAt):
             return CurfewStatus(
@@ -231,7 +233,8 @@ final class CurfewDaemon: Sendable {
                 raisesAt: raisesAt,
                 grace: grace,
                 unlockCount: box.state.unlockCount,
-                now: now
+                now: now,
+                journalDirectory: journalDirectory
             )
         case .clear(let nextRise):
             return CurfewStatus(
@@ -240,9 +243,22 @@ final class CurfewDaemon: Sendable {
                 raisesAt: nextRise,
                 grace: grace,
                 unlockCount: box.state.unlockCount,
-                now: now
+                now: now,
+                journalDirectory: journalDirectory
             )
         }
+    }
+
+    /// The configured journal folder, with `~` expanded to the console user's home.
+    private func resolveJournalDirectory(_ config: CurfewConfig) -> String? {
+        guard let path = config.journalDirectory, !path.isEmpty else { return nil }
+        var home = NSHomeDirectory()
+        if !paths.inUserMode, let uid = AgentSupervisor.consoleUID(),
+            let entry = getpwuid(uid), let directory = entry.pointee.pw_dir
+        {
+            home = String(cString: directory)
+        }
+        return JournalPath.expandTilde(path, home: home)
     }
 
     private func submit(
