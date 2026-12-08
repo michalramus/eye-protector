@@ -64,6 +64,16 @@ Out-of-range values are clamped, not rejected.
 `nightStart` and `nightEnd` are `"HH:MM"` strings, 24-hour, for example
 `{"nightStart": "21:30"}`.
 
+## Journal
+
+With `journalDirectory` set, the shield on the main display has a "Journal"
+button. It opens a list of the folder's `.md` entries, newest first, and an
+editor for the chosen one. "New entry" creates a file named like
+`2026.12.08 Tuesday - `; renaming the name field renames the file. Text is
+saved about a second after the last edit, and when switching entries, closing
+the journal or when the shield comes down. An entry that was only opened is
+never rewritten. Other displays show the plain shield.
+
 ## Install and uninstall
 
 ```

@@ -168,3 +168,29 @@ Set it back afterwards.
       "Quit Eye Protector". Pass: the popover widens and the entire challenge
       string is readable, with nothing clipped at either edge; cancelling
       returns it to its normal width
+
+### Journal
+
+Set `journalDirectory` to a scratch folder, never to real notes.
+
+- [ ] No journal button without the setting: remove `journalDirectory`. Pass:
+      the shield shows no "Journal" button
+- [ ] Journal opens on the main display only: with two displays, the button
+      is on the main one and the other shows the plain shield
+- [ ] Typing works in the journal: open it, click "New entry", type in the
+      name and the text. Pass: every key lands, the name field has the
+      cursor at the end of the default name
+- [ ] Opening an entry does not write it: note the modification time of an
+      existing entry, open it and close the journal. Pass: time unchanged
+- [ ] Edits are saved: type, wait two seconds. Pass: the file holds the text.
+      Type and click Close at once; pass: the file holds it too
+- [ ] The shield coming down saves: type, then pass the challenge. Pass: the
+      last text is in the file
+- [ ] Rename works: change the name and press Enter, or click elsewhere.
+      Pass: the file is renamed; a taken name gets ` 2`; an empty name or one
+      with `/` shows an orange note and the old name returns
+- [ ] The 1 Hz poll leaves the journal alone: type for ten seconds. Pass: no
+      focus loss, no cursor jump, no lost text, the list does not reset
+- [ ] Closing the journal gives the challenge back: type half the challenge,
+      open the journal, close it. Pass: the typed part is still there and the
+      challenge field takes keys at once
