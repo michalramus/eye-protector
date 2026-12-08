@@ -124,6 +124,10 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
             return
         }
 
+        // An unreachable daemon names no folder; keep the journal as it is.
+        if status.cause != .daemonUnreachable {
+            shield.model.setJournalDirectory(status.journalDirectory)
+        }
         shield.model.headline = Self.headline(for: status)
         shield.model.detail = Self.detail(for: status)
 

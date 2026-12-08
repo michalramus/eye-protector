@@ -69,6 +69,7 @@ final class ShieldController {
     }
 
     func dismiss() {
+        model.journal?.close()
         guard isPresented else { return }
         isPresented = false
         lockout.disengage()
@@ -117,9 +118,10 @@ final class ShieldController {
         for panel in warningPanels { panel.orderOut(nil) }
         builtFor = ScreenArrangement.signature
 
-        windows = NSScreen.screens.map { screen in
+        windows = NSScreen.screens.enumerated().map { index, screen in
             let window = OverlayWindow(screen: screen)
-            let host = NSHostingView(rootView: ShieldView(model: model))
+            // The first screen is the main display, the one with the menu bar.
+            let host = NSHostingView(rootView: ShieldView(model: model, canShowJournal: index == 0))
             host.sizingOptions = []
             window.install(content: host)
             return window
