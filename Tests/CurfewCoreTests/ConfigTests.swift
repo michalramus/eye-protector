@@ -121,3 +121,19 @@ func weekendDaysFilter() {
     let config = CurfewConfig(weekendDays: [0, 1, 7, 8, -3])
     #expect(config.weekendDays == [1, 7])
 }
+
+// MARK: - Journal directory
+
+@Test("The journal directory is off by default")
+func journalDirectoryDefaultsToNil() throws {
+    #expect(CurfewConfig.default.journalDirectory == nil)
+    #expect(try decode("{}").journalDirectory == nil)
+}
+
+@Test("A journal directory decodes and round-trips")
+func journalDirectoryRoundTrips() throws {
+    let config = try decode(#"{"journalDirectory":"~/Journal"}"#)
+    #expect(config.journalDirectory == "~/Journal")
+    let data = try JSONEncoder().encode(config)
+    #expect(try JSONDecoder().decode(CurfewConfig.self, from: data) == config)
+}

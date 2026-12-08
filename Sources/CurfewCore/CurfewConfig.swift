@@ -35,6 +35,9 @@ public struct CurfewConfig: Equatable, Sendable {
 
     public let challengeLength: Int
 
+    /// Folder holding the journal entries. Nil switches the journal off.
+    public let journalDirectory: String?
+
     public init(
         nightStart: TimeOfDay = TimeOfDay(hour: 20, minute: 0),
         nightEnd: TimeOfDay = TimeOfDay(hour: 11, minute: 0),
@@ -42,7 +45,8 @@ public struct CurfewConfig: Equatable, Sendable {
         nightGrace: TimeInterval = 20 * 60,
         weekendGrace: TimeInterval = 30 * 60,
         warningLead: TimeInterval = 120,
-        challengeLength: Int = 200
+        challengeLength: Int = 200,
+        journalDirectory: String? = nil
     ) {
         self.nightStart = nightStart
         self.nightEnd = nightEnd
@@ -56,6 +60,7 @@ public struct CurfewConfig: Equatable, Sendable {
             max(Self.challengeBounds.lowerBound, challengeLength),
             Self.challengeBounds.upperBound
         )
+        self.journalDirectory = journalDirectory
     }
 
     public static let `default` = CurfewConfig()
@@ -70,6 +75,7 @@ extension CurfewConfig: Codable {
         case weekendGrace
         case warningLead
         case challengeLength
+        case journalDirectory
     }
 
     public init(from decoder: any Decoder) throws {
@@ -89,7 +95,8 @@ extension CurfewConfig: Codable {
             warningLead: try container.decodeIfPresent(TimeInterval.self, forKey: .warningLead)
                 ?? fallback.warningLead,
             challengeLength: try container.decodeIfPresent(Int.self, forKey: .challengeLength)
-                ?? fallback.challengeLength
+                ?? fallback.challengeLength,
+            journalDirectory: try container.decodeIfPresent(String.self, forKey: .journalDirectory)
         )
     }
 }
