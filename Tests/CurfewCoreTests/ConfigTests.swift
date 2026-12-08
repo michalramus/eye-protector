@@ -137,3 +137,20 @@ func journalDirectoryRoundTrips() throws {
     let data = try JSONEncoder().encode(config)
     #expect(try JSONDecoder().decode(CurfewConfig.self, from: data) == config)
 }
+
+@Test("A status without a journal directory decodes, and one with it round-trips")
+func statusJournalDirectory() throws {
+    let status = CurfewStatus(
+        shield: false, period: .night, grace: 60, unlockCount: 0,
+        now: Date(timeIntervalSince1970: 0), journalDirectory: "/tmp/j"
+    )
+    let data = try CurfewCoding.encoder.encode(status)
+    #expect(try CurfewCoding.decoder.decode(CurfewStatus.self, from: data) == status)
+
+    let old = CurfewStatus(shield: false, period: .night, grace: 60, unlockCount: 0, now: Date(timeIntervalSince1970: 0))
+    var object = try #require(
+        JSONSerialization.jsonObject(with: CurfewCoding.encoder.encode(old)) as? [String: Any])
+    object.removeValue(forKey: "journalDirectory")
+    let stripped = try JSONSerialization.data(withJSONObject: object)
+    #expect(try CurfewCoding.decoder.decode(CurfewStatus.self, from: stripped).journalDirectory == nil)
+}

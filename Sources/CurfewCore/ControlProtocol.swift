@@ -55,6 +55,10 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
     /// cannot show a countdown that never reaches zero.
     public var now: Date
 
+    /// Absolute journal folder with `~` already expanded, or nil when the
+    /// journal is off.
+    public var journalDirectory: String?
+
     public init(
         shield: Bool,
         cause: ShieldCause? = nil,
@@ -64,7 +68,8 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         raisesAt: Date? = nil,
         grace: TimeInterval,
         unlockCount: Int,
-        now: Date
+        now: Date,
+        journalDirectory: String? = nil
     ) {
         self.shield = shield
         self.cause = cause
@@ -75,6 +80,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         self.grace = grace
         self.unlockCount = unlockCount
         self.now = now
+        self.journalDirectory = journalDirectory
     }
 
     /// What the agent shows when the daemon cannot be reached at all.
