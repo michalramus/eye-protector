@@ -26,3 +26,10 @@ func correctStringStartsDelay() {
     #expect(result.state.unlockedUntil == nil)
     #expect(result.state.unlockCount == 0)
 }
+
+@Test("A wrong string is rejected and changes nothing")
+func wrongStringRejected() {
+    let result = policy.submitting("xyz", challenge: "abc", state: nightState(), now: night, awakeUptime: 1000)
+    #expect(result.response == .rejected(reason: "That is not the string on the screen."))
+    #expect(result.state == nightState())
+}

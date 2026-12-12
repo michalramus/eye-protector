@@ -190,6 +190,9 @@ public struct CurfewPolicy: Sendable {
         now: Date,
         awakeUptime: TimeInterval
     ) -> SubmitResult {
+        guard let challenge, challenge == text else {
+            return SubmitResult(state: state, response: .rejected(reason: "That is not the string on the screen."))
+        }
         let delayedState = requestUnlock(state, now: now, awakeUptime: awakeUptime)
         return SubmitResult(
             state: delayedState,
