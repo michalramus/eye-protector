@@ -40,7 +40,9 @@ public struct Config: Equatable, Sendable {
     ) {
         self.sessionLength = sessionLength.clamped(to: Self.sessionBounds)
         self.breakLength = breakLength.clamped(to: Self.breakBounds)
-        self.requestedWarningLead = warningLead.isNaN ? Self.defaultWarningLead : warningLead
+        self.requestedWarningLead = warningLead.isFinite
+            ? warningLead.clamped(to: 0...Self.sessionBounds.upperBound)
+            : Self.defaultWarningLead
         self.warningEnabled = warningEnabled
         self.launchAtLogin = launchAtLogin
         self.ankiEnabled = ankiEnabled

@@ -55,3 +55,12 @@ func nanLengthClamps() {
     #expect(Config(sessionLength: .nan, breakLength: .nan).sessionLength == 60)
     #expect(Config(sessionLength: .nan, breakLength: .nan).breakLength == 5)
 }
+
+@Test("A stored Warning lead is finite and within the Session bounds")
+func requestedWarningLeadIsBounded() {
+    #expect(Config(warningLead: .infinity).requestedWarningLead == Config.defaultWarningLead)
+    #expect(Config(warningLead: -.infinity).requestedWarningLead == Config.defaultWarningLead)
+    #expect(Config(warningLead: .nan).requestedWarningLead == Config.defaultWarningLead)
+    #expect(Config(warningLead: 1e9).requestedWarningLead == Config.sessionBounds.upperBound)
+    #expect(Config(warningLead: -5).requestedWarningLead == 0)
+}
