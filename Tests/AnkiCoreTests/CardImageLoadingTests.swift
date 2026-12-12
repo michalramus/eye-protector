@@ -89,3 +89,23 @@ func stopsWhenTaskIsCancelled() async {
     _ = await task.value
     #expect(recorder.requestBodies.isEmpty)
 }
+
+@Test("A missing raw name falls back to the percent-decoded name")
+func fallsBackToPercentDecodedName() async {
+    let card = AnkiCard(cardId: 1, question: #"<img src="my%20cat.png">"#, answer: "", css: "", deckName: "D")
+    let transport = FakeTransport(replies: [makeReply(#"{"result":false,"error":null}"#), makeMediaReply("hi")])
+    let inlinedCard = await inlineCardImages(card, client: AnkiConnectClient(transport: transport))
+
+    let filenames = transport.requestBodies.map { (parseJSON($0)["params"] as? [String: Any])?["filename"] as? String }
+    #expect(filenames == ["my%20cat.png", "my cat.png"])
+    #expect(inlinedCard.question.contains("data:image/png;base64,aGk="))
+}
+
+@Test("A literal percent name that exists is used without the fallback")
+func usesLiteralPercentName() async {
+    let card = AnkiCard(cardId: 1, question: #"<img src="a%41.png">"#, answer: "", css: "", deckName: "D")
+    let transport = FakeTransport(replies: [makeMediaReply("hi")])
+    let inlinedCard = await inlineCardImages(card, client: AnkiConnectClient(transport: transport))
+    #expect(transport.requestBodies.count == 1)
+    #expect(inlinedCard.question.contains("data:image/png"))
+}

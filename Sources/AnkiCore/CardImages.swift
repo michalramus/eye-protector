@@ -47,11 +47,9 @@ public func inlineCardImages(
         guard makeImageMimeType(forFilename: filename) != nil else { continue }
         let fetchedData: Data?
         do {
-            fetchedData = try await client.retrieveMediaFile(filename: filename)
-        } catch AnkiError.cancelled {
-            break
+            fetchedData = try await fetchMediaFile(filename: filename, client: client)
         } catch {
-            continue
+            break
         }
         guard let fileData = fetchedData else { continue }
         guard totalBytes + fileData.count <= maxTotalBytes else { continue }
@@ -65,6 +63,21 @@ public func inlineCardImages(
         css: card.css,
         deckName: card.deckName
     )
+}
+
+/// The file under the name as written, else under its percent-decoded name; nil when neither can be fetched.
+/// Throws only when the request was cancelled.
+private func fetchMediaFile(filename: String, client: AnkiConnectClient) async throws -> Data? {
+    for candidateName in [filename, makePercentDecodedFilename(filename)].compactMap({ $0 }) {
+        do {
+            if let fileData = try await client.retrieveMediaFile(filename: candidateName) { return fileData }
+        } catch AnkiError.cancelled {
+            throw AnkiError.cancelled
+        } catch {
+            continue
+        }
+    }
+    return nil
 }
 
 /// The image MIME type for the filename's extension, or nil when it is not a known image type.
