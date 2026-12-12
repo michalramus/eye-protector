@@ -138,6 +138,20 @@ Set it back afterwards.
       `unlocks:` one higher, and it comes back after `nightGrace` (with the
       warning shown `warningLead` before). Wrong keystrokes do nothing and the
       field rejects paste
+- [ ] The unlock delay counts down: with the default `unlockDelay`, type the
+      challenge in full. Pass: the shield stays up, the field is gone, a
+      countdown reads "Unlocking in 05:00" and falls on every display, there is
+      no cancel button, and `events.log` shows `delay started`. At 00:00 the
+      shield drops, `unlocks:` is one higher, and the grace equals `nightGrace`
+      (log shows `delay finished`, then `shield down`)
+- [ ] The delay pauses during sleep: start the delay, close the lid for a
+      minute, open it. Pass: the countdown resumes close to where it stopped,
+      not a minute lower
+- [ ] A restart loses the delay: start the delay, then
+      `sudo launchctl kickstart -k system/com.michalramus.curfew.daemon`.
+      Pass: the shield stays up and shows a new challenge, not a countdown
+- [ ] No delay when configured off: set `unlockDelay` to 0 and type the
+      challenge. Pass: the shield drops at once, as before. Set it back
 - [ ] The field stays put while typing: type most of the string. Pass: the box
       neither grows over the string above it nor hides what you have just
       typed, and the tail being typed is always in view

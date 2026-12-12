@@ -67,6 +67,20 @@ Out-of-range values are clamped, not rejected.
 
 Reloading the config does not change an unlock delay that is already running.
 
+## Unlock delay
+
+A passed challenge does not unlock at once. The shield stays up, the challenge
+field goes away and a countdown shows ("Unlocking in 05:00"). When it reaches
+zero the shield drops and the grace starts from that moment, with the usual
+length.
+
+- The countdown runs on awake time, so it pauses while the Mac sleeps.
+- There is no cancel. Typing again while it runs is rejected.
+- It is held in memory only. Restarting the daemon drops it: the shield stays
+  up with a fresh challenge, and the delay starts over once that is typed.
+- It is also dropped when the blocked period ends or the clock goes backwards.
+- `unlockDelay` 0 gives the old immediate unlock.
+
 ## Journal
 
 With `journalDirectory` set, the shield on the main display has a "Journal"
