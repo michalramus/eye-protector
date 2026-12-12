@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import AnkiCore
@@ -26,6 +27,41 @@ func skipsNonLocalSources() {
 func decodesFilenames() {
     let html = #"<img src="my%20cat.png"><img src="a&amp;b.png"><img src="caf&#233;.png"><img src="x&#x41;.png">"#
     #expect(findLocalImageFilenames(in: html) == ["my cat.png", "a&b.png", "café.png", "xA.png"])
+}
+
+@Test("Replaces a fetched image src with a data URI")
+func inlinesFetchedImage() {
+    let html = #"<p><img class="x" src="cat.png"></p>"#
+    let inlinedHtml = inlineImages(in: html, imageData: ["cat.png": Data("hello".utf8)])
+    #expect(inlinedHtml == #"<p><img class="x" src="data:image/png;base64,aGVsbG8="></p>"#)
+}
+
+@Test("Picks the MIME type by extension, case-insensitively")
+func picksMimeTypes() {
+    let expectedTypes = [
+        "a.png": "image/png", "a.JPG": "image/jpeg", "a.jpeg": "image/jpeg", "a.gif": "image/gif",
+        "a.webp": "image/webp", "a.svg": "image/svg+xml", "a.bmp": "image/bmp",
+    ]
+    for (filename, mimeType) in expectedTypes {
+        #expect(makeImageMimeType(forFilename: filename) == mimeType)
+    }
+    #expect(makeImageMimeType(forFilename: "a.tiff") == nil)
+    #expect(makeImageMimeType(forFilename: "noextension") == nil)
+}
+
+@Test("Leaves images without data, with unknown types, or remote untouched")
+func leavesUnresolvedImages() {
+    let html = #"<img src="missing.png"><img src="a.tiff"><img src="http://x.com/b.png">"#
+    let imageData = ["a.tiff": Data("x".utf8), "http://x.com/b.png": Data("x".utf8)]
+    #expect(inlineImages(in: html, imageData: imageData) == html)
+}
+
+@Test("Inlines every occurrence, matching encoded names and single quotes")
+func inlinesAllOccurrences() {
+    let html = #"<img src='my%20cat.gif'><img src=my%20cat.gif><img src="my cat.gif">"#
+    let inlinedHtml = inlineImages(in: html, imageData: ["my cat.gif": Data("hi".utf8)])
+    let dataUri = #""data:image/gif;base64,aGk=""#
+    #expect(inlinedHtml == "<img src=\(dataUri)><img src=\(dataUri)><img src=\(dataUri)>")
 }
 
 @Test("Returns each filename once and ignores data-src and non-img tags")
