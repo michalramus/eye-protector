@@ -133,3 +133,34 @@ func loaderPicksRandomCards() async {
     #expect(infoParams?["cards"] as? [Int] == expectedCardIds)
     #expect(expectedCardIds != [1, 2])
 }
+
+@Test("Loader inlines the images of the cards")
+func loaderInlinesImages() async {
+    let cardsReply = makeReply(#"{"result":[{"cardId":1,"question":"<img src=\"q.png\">","answer":"a","css":"c","deckName":"D"}],"error":null}"#)
+    let transport = FakeTransport(replies: [makeReply(#"{"result":[1],"error":null}"#), cardsReply, makeReply(#"{"result":"aGk=","error":null}"#)])
+    let cards = await loadFlashcards(client: AnkiConnectClient(transport: transport), deck: "D", count: 1)
+    #expect(cards.first?.question == #"<img src="data:image/png;base64,aGk=">"#)
+}
+
+/// Answers the card requests, then hangs on media requests.
+private struct HangingMediaTransport: AnkiTransport {
+    let cardReplies: FakeTransport
+    func send(_ body: Data, timeout: Duration) async throws -> Data {
+        if parseJSON(body)["action"] as? String == "retrieveMediaFile" {
+            try await Task.sleep(for: .seconds(30))
+        }
+        return try await cardReplies.send(body, timeout: timeout)
+    }
+}
+
+@Test("Loader returns the cards without images when the media fetch times out")
+func loaderKeepsCardsWhenMediaTimesOut() async {
+    let cardsReply = makeReply(#"{"result":[{"cardId":1,"question":"<img src=\"q.png\">","answer":"a","css":"c","deckName":"D"}],"error":null}"#)
+    let fake = FakeTransport(replies: [makeReply(#"{"result":[1],"error":null}"#), cardsReply])
+    let started = ContinuousClock.now
+    let cards = await loadFlashcards(
+        client: AnkiConnectClient(transport: HangingMediaTransport(cardReplies: fake)),
+        deck: "D", count: 1, timeout: .milliseconds(200))
+    #expect(cards.map(\.question) == [#"<img src="q.png">"#])
+    #expect(ContinuousClock.now - started < .seconds(5))
+}
