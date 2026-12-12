@@ -140,9 +140,13 @@ During a lockdown:
   second.
 - A config that blocks every day end to end (no free time at all) is
   rejected. The daemon keeps the previous config and logs `config rejected (no
-  free time)` once per file change. At startup, with no usable frozen copy, it
-  uses the default config instead. `--uninstall` judges such a file as the
-  default config, and `--install` refuses it.
+  free time)` once per file change, also across restarts (the file's
+  modification time is kept in `rejected-config`). At startup, with no usable
+  frozen copy, it uses the default config instead. `--install` refuses such a
+  file, or one that cannot be read or parsed. `--uninstall` with the daemon
+  down refuses too: `config.json has no free time; fix it to uninstall.` A
+  frozen copy that never ends (from an older version) is dropped by the daemon
+  and removed by `--install`.
 - `--status` prints `lockdown: until <date>`.
 - The event log has `config frozen until …`, `config change ignored
   (lockdown)` (once per change) and `config unfrozen`.
