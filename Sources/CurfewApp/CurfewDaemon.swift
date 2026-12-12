@@ -19,7 +19,7 @@ final class CurfewDaemon: Sendable {
         var persisted: CurfewState
         var persistedAt: Date
         var challenge: Challenge?
-        var shieldWasUp: Bool?
+        var lastDecision: ShieldDecision?
     }
 
     /// `lastSeen` is what makes a wound-back clock visible, so it is worth
@@ -54,7 +54,7 @@ final class CurfewDaemon: Sendable {
                 persisted: state,
                 persistedAt: now,
                 challenge: nil,
-                shieldWasUp: nil
+                lastDecision: nil
             )
         )
     }
@@ -120,8 +120,7 @@ final class CurfewDaemon: Sendable {
 
             let policy = Self.policy(for: box.config)
             let awakeUptime = ProcessInfo.processInfo.systemUptime
-            box.state = policy.observing(box.state, now: now, awakeUptime: awakeUptime)
-            let decision = policy.decide(box.state, now: now, awakeUptime: awakeUptime)
+            let decision = advance(&box, policy: policy, now: now, awakeUptime: awakeUptime)
 
             issueOrRetireChallenge(&box, decision: decision)
             announce(&box, decision: decision)
@@ -160,15 +159,39 @@ final class CurfewDaemon: Sendable {
     }
 
     private func announce(_ box: inout Box, decision: ShieldDecision) {
-        let isUp: Bool = if case .shielded = decision { true } else { false }
-        defer { box.shieldWasUp = isUp }
-        guard box.shieldWasUp != isUp else { return }
-
-        if case .shielded(let reason) = decision {
-            log.record("shield up (\(Self.describe(reason)))")
-        } else if box.shieldWasUp == true {
-            log.record("shield down")
+        defer { box.lastDecision = decision }
+        if let line = ShieldDecision.announcement(from: box.lastDecision, to: decision) {
+            log.record(line)
         }
+    }
+
+    /// Folds the clock into the state and decides.
+    ///
+    /// A delay that just finished is written before the shield may drop, the
+    /// same rule as `submit`. If the write fails the old state is kept, the
+    /// shield stays up and the next call tries again.
+    private func advance(
+        _ box: inout Box,
+        policy: CurfewPolicy,
+        now: Date,
+        awakeUptime: TimeInterval
+    ) -> ShieldDecision {
+        let observed = policy.observing(box.state, now: now, awakeUptime: awakeUptime)
+
+        if observed.unlockCount != box.state.unlockCount, let until = observed.unlockedUntil {
+            do {
+                try stateStore.save(observed)
+            } catch {
+                log.record("unlock not recorded: \(error)")
+                return policy.decide(box.state, now: now, awakeUptime: awakeUptime)
+            }
+            box.persisted = observed
+            box.persistedAt = now
+            log.record("delay finished, unlocked until \(CurfewPolicy.shortTime(until)) (#\(observed.unlockCount))")
+        }
+
+        box.state = observed
+        return policy.decide(box.state, now: now, awakeUptime: awakeUptime)
     }
 
     private func persistIfDue(_ box: inout Box, now: Date) {
@@ -189,16 +212,17 @@ final class CurfewDaemon: Sendable {
 
     func handle(_ request: CurfewRequest) -> CurfewResponse {
         let now = Date()
+        let awakeUptime = ProcessInfo.processInfo.systemUptime
         return box.withLock { box in
             let policy = Self.policy(for: box.config)
-            let decision = policy.decide(box.state, now: now, awakeUptime: ProcessInfo.processInfo.systemUptime)
+            let decision = advance(&box, policy: policy, now: now, awakeUptime: awakeUptime)
             issueOrRetireChallenge(&box, decision: decision)
 
             switch request {
             case .status:
                 return .status(status(box, policy: policy, decision: decision, now: now))
             case .submit(let text):
-                return submit(text, &box, policy: policy, decision: decision, now: now)
+                return submit(text, &box, policy: policy, now: now, awakeUptime: awakeUptime)
             }
         }
     }
@@ -272,58 +296,45 @@ final class CurfewDaemon: Sendable {
         _ text: String,
         _ box: inout Box,
         policy: CurfewPolicy,
-        decision: ShieldDecision,
-        now: Date
+        now: Date,
+        awakeUptime: TimeInterval
     ) -> CurfewResponse {
-        guard case .shielded(let reason) = decision else {
-            return .rejected(reason: "The shield is not up.")
-        }
-
-        if case .clockRolledBack = reason {
-            // Typing cannot buy back time that was taken off the clock: that
-            // would make the date setting the cheapest bypass in the design.
-            return .rejected(
-                reason: "The system clock was moved backwards. "
-                    + "The shield lifts once real time passes "
-                    + "\(Self.short(box.state.lastSeen))."
-            )
-        }
-
-        guard let challenge = box.challenge, challenge.text == text else {
-            return .rejected(reason: "That is not the string on the screen.")
-        }
-
-        let unlocked = policy.unlocked(box.state, now: now)
-        guard let until = unlocked.unlockedUntil else {
-            return .rejected(reason: "The schedule granted no time.")
-        }
+        let result = policy.submitting(
+            text,
+            challenge: box.challenge?.text,
+            state: box.state,
+            now: now,
+            awakeUptime: awakeUptime
+        )
 
         // Written before the shield is allowed down. If this fails the user
         // stays blocked, which is the right way round: an unlock nobody
         // recorded is an unlock that a kill would erase.
-        do {
-            try stateStore.save(unlocked)
-        } catch {
-            log.record("unlock not recorded: \(error)")
-            return .rejected(reason: "The state file could not be written.")
+        if result.state.unlockCount != box.state.unlockCount {
+            do {
+                try stateStore.save(result.state)
+            } catch {
+                log.record("unlock not recorded: \(error)")
+                return .rejected(reason: "The state file could not be written.")
+            }
+            box.persisted = result.state
+            box.persistedAt = now
         }
 
-        box.state = unlocked
-        box.persisted = unlocked
-        box.persistedAt = now
-        box.challenge = nil
-        log.record("unlocked until \(Self.short(until)) (#\(unlocked.unlockCount))")
-        return .unlocked(until: until)
+        box.state = result.state
+        switch result.response {
+        case .unlocked(let until):
+            box.challenge = nil
+            log.record("unlocked until \(CurfewPolicy.shortTime(until)) (#\(result.state.unlockCount))")
+        case .delayStarted:
+            box.challenge = nil
+        case .status, .rejected:
+            break
+        }
+        return result.response
     }
 
     // MARK: - Words
-
-    private static func describe(_ reason: ShieldReason) -> String {
-        switch reason {
-        case .schedule(let period): period.rawValue
-        case .clockRolledBack: "clock rolled back"
-        }
-    }
 
     private static func cause(for reason: ShieldReason) -> ShieldCause {
         switch reason {
@@ -331,11 +342,5 @@ final class CurfewDaemon: Sendable {
         case .schedule: .night
         case .clockRolledBack: .clockRolledBack
         }
-    }
-
-    private static func short(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEE HH:mm"
-        return formatter.string(from: date)
     }
 }
