@@ -76,7 +76,10 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.requestInFlight = false
-                    guard pollGeneration == self.submitGeneration else { return }
+                    guard pollGeneration == self.submitGeneration else {
+                        self.poll()
+                        return
+                    }
                     self.apply(status)
                 }
             }
