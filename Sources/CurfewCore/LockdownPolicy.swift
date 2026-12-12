@@ -19,9 +19,7 @@ public struct LockdownPolicy: Sendable {
         if schedule.period(at: now) != .free {
             return schedule.nextShieldFall(after: now) ?? .distantFuture
         }
-        guard let shieldRise = schedule.nextShieldRise(after: now),
-            shieldRise.timeIntervalSince(now) <= Self.lead
-        else { return nil }
+        guard let shieldRise = schedule.nextShieldRise(after: now, within: Self.lead) else { return nil }
         return schedule.nextShieldFall(after: shieldRise) ?? .distantFuture
     }
 
