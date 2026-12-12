@@ -214,7 +214,7 @@ Set it back afterwards.
 - [ ] The lockdown ends with the blocked period: wait for `nightEnd`.
       Pass: `events.log` shows `config unfrozen` and then the edited config
       reloaded, `frozen-config.json` is gone, `--status` has no lockdown line
-- [ ] `--uninstall` leaves no jobs behind: run
+- [ ] `--uninstall` leaves no jobs behind: outside a lockdown, run
       `sudo /Applications/Curfew.app/Contents/MacOS/Curfew --uninstall`. Pass:
       `launchctl list | grep curfew` prints nothing, `sudo launchctl list |
       grep curfew` prints nothing, both plists are gone from
