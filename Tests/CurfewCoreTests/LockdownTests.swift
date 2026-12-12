@@ -239,3 +239,33 @@ func shortGapShortensLead() {
     #expect(policy.getLockdownEnd(now: date(17, 11, 29)) == nil)
     #expect(policy.getLockdownEnd(now: date(17, 11, 30)) == date(18, 11))
 }
+
+@Test("A gap under 30 minutes is entirely free")
+func tinyGapIsFree() {
+    // Night 11:20 to 11:00 leaves a free 20 minutes from 11:00.
+    let policy = makeLockdownPolicy(CurfewConfig(nightStart: TimeOfDay(hour: 11, minute: 20)))
+    #expect(policy.getLockdownEnd(now: date(17, 11, 0)) == nil)
+    #expect(policy.getLockdownEnd(now: date(17, 11, 19)) == nil)
+    #expect(policy.getLockdownEnd(now: date(17, 11, 20)) == date(18, 11))
+}
+
+@Test("A gap of 3 hours or of 2 hours 30 gets the full two-hour lead")
+func longGapKeepsFullLead() {
+    // Night 14:00 to 11:00 leaves 3 hours; night 13:30 leaves 2 hours 30.
+    let threeHours = makeLockdownPolicy(CurfewConfig(nightStart: TimeOfDay(hour: 14, minute: 0)))
+    #expect(threeHours.getLockdownEnd(now: date(17, 11, 59)) == nil)
+    #expect(threeHours.getLockdownEnd(now: date(17, 12, 0)) == date(18, 11))
+    let twoHalf = makeLockdownPolicy(CurfewConfig(nightStart: TimeOfDay(hour: 13, minute: 30)))
+    #expect(twoHalf.getLockdownEnd(now: date(17, 11, 29)) == nil)
+    #expect(twoHalf.getLockdownEnd(now: date(17, 11, 30)) == date(18, 11))
+}
+
+@Test("In a one-hour gap uninstall is allowed for the first 30 minutes and refused after")
+func uninstallInShortGap() {
+    let configFile = makeConfigFile(oneHourGapConfig)
+    #expect(LockdownPolicy.decideUninstall(
+        frozenConfigFile: .missing, configFile: configFile, now: date(17, 11, 29), calendar: calendar) == .allowed)
+    #expect(LockdownPolicy.decideUninstall(
+        frozenConfigFile: .missing, configFile: configFile, now: date(17, 11, 30), calendar: calendar)
+        == .locked(until: date(18, 11)))
+}
