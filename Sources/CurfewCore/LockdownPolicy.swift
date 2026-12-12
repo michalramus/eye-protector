@@ -96,7 +96,7 @@ public enum UninstallDecision: Equatable, Sendable {
 
 extension LockdownPolicy {
     /// Whether uninstall may go ahead, judged from the files alone.
-    /// Anything that cannot be read refuses.
+    /// A missing config is the default; a file that cannot be read or decoded refuses.
     public static func decideUninstall(
         frozenConfigFile: StoredFile,
         configFile: StoredFile,
@@ -115,9 +115,18 @@ extension LockdownPolicy {
             }
             frozenConfig = decodedConfig
         }
-        guard case .contents(let configData) = configFile,
-            let diskConfig = try? CurfewCoding.decoder.decode(CurfewConfig.self, from: configData)
-        else { return .undecidable }
+        let diskConfig: CurfewConfig
+        switch configFile {
+        case .missing:
+            diskConfig = .default
+        case .unreadable:
+            return .undecidable
+        case .contents(let configData):
+            guard let decodedConfig = try? CurfewCoding.decoder.decode(CurfewConfig.self, from: configData) else {
+                return .undecidable
+            }
+            diskConfig = decodedConfig
+        }
         let resolution = resolveConfig(
             frozenConfig: frozenConfig, inForceConfig: frozenConfig?.config ?? diskConfig, diskConfig: diskConfig,
             now: now, calendar: calendar)

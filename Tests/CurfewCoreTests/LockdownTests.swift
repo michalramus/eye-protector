@@ -152,12 +152,21 @@ func uninstallUsesFrozenSnapshot() throws {
     #expect(decision == .locked(until: date(18, 11)))
 }
 
-@Test("A missing, unreadable or corrupt file refuses uninstall")
+@Test("A missing config.json counts as the default config, as in the daemon")
+func uninstallMissingConfigUsesDefault() {
+    #expect(LockdownPolicy.decideUninstall(
+        frozenConfigFile: .missing, configFile: .missing, now: date(17, 12), calendar: calendar) == .allowed)
+    #expect(LockdownPolicy.decideUninstall(
+        frozenConfigFile: .missing, configFile: .missing, now: date(17, 18), calendar: calendar)
+        == .locked(until: date(18, 11)))
+}
+
+@Test("An unreadable or corrupt file refuses uninstall")
 func uninstallFailsClosed() {
     let corruptFile = StoredFile.contents(Data("{not json".utf8))
     let validFile = makeConfigFile(.default)
     let noon = date(17, 12)
-    for configFile in [StoredFile.missing, .unreadable, corruptFile] {
+    for configFile in [StoredFile.unreadable, corruptFile] {
         #expect(LockdownPolicy.decideUninstall(
             frozenConfigFile: .missing, configFile: configFile, now: noon, calendar: calendar) == .undecidable)
     }
