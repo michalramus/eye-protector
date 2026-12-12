@@ -24,6 +24,7 @@ extension ShieldDecision {
             return wasDelaying ? nil : "delay started"
         case .shielded(let reason):
             if delayEnd == .unlockLost { return "unlock lost (state not written)" }
+            if delayEnd == .finished { return nil }
             if isCancelled { return "delay cancelled (\(reason.text))" }
             return wasUp && !wasDelaying ? nil : "shield up (\(reason.text))"
         case .clear, .warning:

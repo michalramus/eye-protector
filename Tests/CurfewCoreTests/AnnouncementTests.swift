@@ -55,9 +55,9 @@ func announcesDelayCancelledByPeriodEnd() {
     #expect(ShieldDecision.makeAnnouncement(from: .delaying(remaining: 50), to: clearDecision) == "delay cancelled (period ended)")
 }
 
-@Test("A delay that finished and then met a shield is shield up, not a cancel")
-func announcesShieldUpAfterFinishedDelay() {
-    #expect(ShieldDecision.makeAnnouncement(from: .delaying(remaining: 0), to: nightShield, delayEnd: .finished) == "shield up (night)")
+@Test("A delay that finished into a still-shielded decision adds no line")
+func staysQuietAfterFinishedDelayIntoShield() {
+    #expect(ShieldDecision.makeAnnouncement(from: .delaying(remaining: 0), to: nightShield, delayEnd: .finished) == nil)
 }
 
 @Test("A finished delay whose save failed and whose period then ended is a lost unlock")
