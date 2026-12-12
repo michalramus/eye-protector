@@ -17,16 +17,18 @@ extension ShieldDecision {
     ) -> String? {
         let wasUp = previousDecision?.isShieldUp ?? false
         let wasDelaying = if case .delaying? = previousDecision { true } else { false }
+        let wasCooling = if case .cooling? = previousDecision { true } else { false }
         let isCancelled = wasDelaying && delayEnd == nil
 
         switch decision {
         case .delaying:
             return wasDelaying ? nil : "delay started"
         case .cooling:
-            return nil
+            return wasCooling ? nil : "cooldown started"
         case .shielded(let reason):
             if delayEnd == .unlockLost { return "unlock lost (state not written)" }
             if delayEnd == .finished { return nil }
+            if wasCooling { return "cooldown finished" }
             if isCancelled { return "delay cancelled (\(reason.text))" }
             return wasUp && !wasDelaying ? nil : "shield up (\(reason.text))"
         case .clear, .warning:

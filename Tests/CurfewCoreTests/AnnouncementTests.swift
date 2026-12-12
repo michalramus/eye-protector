@@ -64,3 +64,25 @@ func staysQuietAfterFinishedDelayIntoShield() {
 func announcesLostUnlock() {
     #expect(ShieldDecision.makeAnnouncement(from: .delaying(remaining: 0), to: clearDecision, delayEnd: .unlockLost) == "unlock lost (state not written)")
 }
+
+@Test("A cooldown counts as the shield being up")
+func coolingIsShieldUp() {
+    #expect(ShieldDecision.cooling(remaining: 10).isShieldUp)
+}
+
+@Test("A cooldown starting after a grace is announced once")
+func announcesCooldownStart() {
+    #expect(ShieldDecision.makeAnnouncement(from: .clear(nextRise: nil), to: .cooling(remaining: 300)) == "cooldown started")
+    #expect(ShieldDecision.makeAnnouncement(from: .warning(raisesAt: Date()), to: .cooling(remaining: 300)) == "cooldown started")
+    #expect(ShieldDecision.makeAnnouncement(from: .cooling(remaining: 5), to: .cooling(remaining: 4)) == nil)
+}
+
+@Test("A cooldown ending in the challenge is announced")
+func announcesCooldownFinish() {
+    #expect(ShieldDecision.makeAnnouncement(from: .cooling(remaining: 0), to: nightShield) == "cooldown finished")
+}
+
+@Test("A period ending in the cooldown is a shield down")
+func announcesShieldDownInCooldown() {
+    #expect(ShieldDecision.makeAnnouncement(from: .cooling(remaining: 9), to: clearDecision) == "shield down")
+}
