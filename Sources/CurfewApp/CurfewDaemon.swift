@@ -63,7 +63,8 @@ final class CurfewDaemon: Sendable {
                 config: resolution.config,
                 diskConfig: diskConfig,
                 configModifiedAt: configStore.modifiedAt(),
-                frozenConfig: resolution.frozenConfig,
+                // The stored snapshot, so the first tick logs any freeze or unfreeze.
+                frozenConfig: storedFrozenConfig,
                 persistedFrozenConfig: storedFrozenConfig,
                 state: state,
                 persisted: state,
