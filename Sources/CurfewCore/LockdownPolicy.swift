@@ -22,16 +22,9 @@ public struct LockdownPolicy: Sendable {
             return schedule.nextShieldFall(after: now) ?? .distantFuture
         }
         guard let shieldRise = schedule.nextShieldRise(after: now, within: Self.maxLead) else { return nil }
-        guard now >= shieldRise.addingTimeInterval(-getLead(before: shieldRise)) else { return nil }
+        // The first minutes of the free gap stay outside the lockdown.
+        guard schedule.isFreeThroughout(lastSeconds: Self.minFreeTime, before: now) else { return nil }
         return schedule.nextShieldFall(after: shieldRise) ?? .distantFuture
-    }
-
-    /// The gap before `shieldRise` less the free time it keeps, between none and `maxLead`.
-    private func getLead(before shieldRise: Date) -> TimeInterval {
-        guard let shieldFall = schedule.previousShieldFall(before: shieldRise, within: Self.maxLead + Self.minFreeTime)
-        else { return Self.maxLead }
-        let gap = shieldRise.timeIntervalSince(shieldFall)
-        return min(max(gap - Self.minFreeTime, 0), Self.maxLead)
     }
 
     /// A lockdown end as "Tue 11:00", or "no end".
