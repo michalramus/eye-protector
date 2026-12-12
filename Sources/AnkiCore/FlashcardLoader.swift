@@ -3,7 +3,7 @@ public func loadFlashcards(
     client: AnkiConnectClient,
     deck: String,
     count: Int,
-    timeout: Duration = .seconds(3)
+    timeout: Duration = AnkiConnectClient.loadTimeout
 ) async -> [AnkiCard] {
     await withTaskGroup(of: [AnkiCard].self) { group in
         group.addTask {

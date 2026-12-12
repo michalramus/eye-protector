@@ -47,7 +47,7 @@ func loaderAnkiError() async {
 }
 
 private struct HangingTransport: AnkiTransport {
-    func send(_ body: Data) async throws -> Data {
+    func send(_ body: Data, timeout: Duration) async throws -> Data {
         try await Task.sleep(for: .seconds(30))
         return Data()
     }

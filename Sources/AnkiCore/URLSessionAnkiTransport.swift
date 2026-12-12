@@ -6,24 +6,27 @@ public struct URLSessionAnkiTransport: AnkiTransport {
 
     private let endpoint: URL
     private let session: URLSession
-    private let timeout: TimeInterval
 
     public init(
         endpoint: URL = URLSessionAnkiTransport.defaultEndpoint,
-        timeout: TimeInterval = 3,
         session: URLSession = .shared
     ) {
         self.endpoint = endpoint
-        self.timeout = timeout
         self.session = session
     }
 
-    public func send(_ body: Data) async throws -> Data {
-        var request = URLRequest(url: endpoint, timeoutInterval: timeout)
+    public func send(_ body: Data, timeout: Duration) async throws -> Data {
+        var request = URLRequest(url: endpoint, timeoutInterval: timeout.seconds)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
         let (data, _) = try await session.data(for: request)
         return data
+    }
+}
+
+private extension Duration {
+    var seconds: TimeInterval {
+        Double(components.seconds) + Double(components.attoseconds) / 1e18
     }
 }

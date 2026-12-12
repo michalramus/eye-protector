@@ -8,6 +8,7 @@ final class FakeTransport: AnkiTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var queuedReplies: [Result<Data, Error>]
     private var sentBodies: [Data] = []
+    private var sentTimeouts: [Duration] = []
 
     init(replies: [Result<Data, Error>] = []) {
         queuedReplies = replies
@@ -17,9 +18,14 @@ final class FakeTransport: AnkiTransport, @unchecked Sendable {
         lock.withLock { sentBodies }
     }
 
-    func send(_ body: Data) async throws -> Data {
+    var requestTimeouts: [Duration] {
+        lock.withLock { sentTimeouts }
+    }
+
+    func send(_ body: Data, timeout: Duration) async throws -> Data {
         let reply = lock.withLock { () -> Result<Data, Error> in
             sentBodies.append(body)
+            sentTimeouts.append(timeout)
             return queuedReplies.isEmpty ? .success(Data()) : queuedReplies.removeFirst()
         }
         return try reply.get()
@@ -150,4 +156,18 @@ func answerCardsError() async {
 @Test("Search wildcards in the deck name are escaped")
 func findCardsEscapesWildcards() async throws {
     #expect(try await sendFindCards(deck: "a*b_c") == #"deck:"a\*b\_c" is:due"#)
+}
+
+@Test("Sync gets a long timeout, other calls the short load timeout")
+func requestTimeouts() async throws {
+    let transport = FakeTransport(replies: [
+        makeReply(#"{"result":[],"error":null}"#),
+        makeReply(#"{"result":null,"error":null}"#),
+    ])
+    let client = AnkiConnectClient(transport: transport)
+    _ = try await client.findCards(deck: "")
+    try await client.sync()
+    #expect(transport.requestTimeouts == [AnkiConnectClient.loadTimeout, AnkiConnectClient.syncTimeout])
+    #expect(AnkiConnectClient.loadTimeout == .seconds(3))
+    #expect(AnkiConnectClient.syncTimeout > AnkiConnectClient.loadTimeout)
 }

@@ -2,11 +2,16 @@ import Foundation
 
 /// Sends one raw AnkiConnect request body and returns the raw response body.
 public protocol AnkiTransport: Sendable {
-    func send(_ body: Data) async throws -> Data
+    func send(_ body: Data, timeout: Duration) async throws -> Data
 }
 
 /// Typed client for the AnkiConnect actions the flashcard flow needs.
 public struct AnkiConnectClient: Sendable {
+    /// How long loading cards may take before the flow skips flashcards.
+    public static let loadTimeout: Duration = .seconds(3)
+    /// Sync waits for AnkiWeb, so it needs far longer than loading.
+    public static let syncTimeout: Duration = .seconds(60)
+
     private let transport: any AnkiTransport
 
     public init(transport: any AnkiTransport) {
@@ -33,7 +38,7 @@ public struct AnkiConnectClient: Sendable {
 
     /// Asks Anki to sync the collection.
     public func sync() async throws {
-        try await callIgnoringResult("sync", params: [:])
+        try await callIgnoringResult("sync", params: [:], timeout: Self.syncTimeout)
     }
 
     private static func makeDueQuery(deck: String) -> String {
@@ -46,8 +51,8 @@ public struct AnkiConnectClient: Sendable {
         return "deck:\"\(escapedDeck)\" is:due"
     }
 
-    private func call<Result: Decodable>(_ action: String, params: [String: Any]) async throws -> Result {
-        let replyData = try await sendRequest(action, params: params)
+    private func call<Result: Decodable>(_ action: String, params: [String: Any], timeout: Duration = AnkiConnectClient.loadTimeout) async throws -> Result {
+        let replyData = try await sendRequest(action, params: params, timeout: timeout)
         guard let reply = try? JSONDecoder().decode(Reply<Result>.self, from: replyData) else {
             throw AnkiError.invalidResponse
         }
@@ -56,20 +61,20 @@ public struct AnkiConnectClient: Sendable {
         return result
     }
 
-    private func callIgnoringResult(_ action: String, params: [String: Any]) async throws {
-        let replyData = try await sendRequest(action, params: params)
+    private func callIgnoringResult(_ action: String, params: [String: Any], timeout: Duration) async throws {
+        let replyData = try await sendRequest(action, params: params, timeout: timeout)
         guard let reply = try? JSONDecoder().decode(ErrorOnlyReply.self, from: replyData) else {
             throw AnkiError.invalidResponse
         }
         if let message = reply.error { throw AnkiError.anki(message) }
     }
 
-    private func sendRequest(_ action: String, params: [String: Any]) async throws -> Data {
+    private func sendRequest(_ action: String, params: [String: Any], timeout: Duration) async throws -> Data {
         let body = try JSONSerialization.data(
             withJSONObject: ["action": action, "version": 6, "params": params] as [String: Any]
         )
         do {
-            return try await transport.send(body)
+            return try await transport.send(body, timeout: timeout)
         } catch {
             throw AnkiError.transport
         }
