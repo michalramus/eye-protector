@@ -65,6 +65,8 @@ Out-of-range values are clamped, not rejected.
 `nightStart` and `nightEnd` are `"HH:MM"` strings, 24-hour, for example
 `{"nightStart": "21:30"}`.
 
+Reloading the config does not change an unlock delay that is already running.
+
 ## Journal
 
 With `journalDirectory` set, the shield on the main display has a "Journal"
