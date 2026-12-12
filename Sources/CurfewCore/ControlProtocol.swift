@@ -93,6 +93,27 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         self.journalDirectory = journalDirectory
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case shield, cause, period, challenge, warning, raisesAt, delayRemaining
+        case unlockDelay, grace, unlockCount, now, journalDirectory
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        shield = try container.decode(Bool.self, forKey: .shield)
+        cause = try container.decodeIfPresent(ShieldCause.self, forKey: .cause)
+        period = try container.decode(CurfewPeriod.self, forKey: .period)
+        challenge = try container.decodeIfPresent(String.self, forKey: .challenge)
+        warning = try container.decode(Bool.self, forKey: .warning)
+        raisesAt = try container.decodeIfPresent(Date.self, forKey: .raisesAt)
+        delayRemaining = try container.decodeIfPresent(TimeInterval.self, forKey: .delayRemaining)
+        unlockDelay = try container.decodeIfPresent(TimeInterval.self, forKey: .unlockDelay) ?? 0
+        grace = try container.decode(TimeInterval.self, forKey: .grace)
+        unlockCount = try container.decode(Int.self, forKey: .unlockCount)
+        now = try container.decode(Date.self, forKey: .now)
+        journalDirectory = try container.decodeIfPresent(String.self, forKey: .journalDirectory)
+    }
+
     /// What the agent shows when the daemon cannot be reached at all.
     public static func unreachable(now: Date) -> CurfewStatus {
         CurfewStatus(
