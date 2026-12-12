@@ -91,7 +91,20 @@ func detailSpecialCauses() {
 func detailWhenSaveFailed() {
     var failedStatus = detailStatus(unlockDelay: 300, delayRemaining: 0)
     failedStatus.hasSaveFailed = true
-    #expect(failedStatus.detail == "The state file could not be written; retrying.")
+    #expect(failedStatus.detail == "The unlock is counting down. It pauses while the Mac sleeps. The state file could not be written; retrying.")
+}
+
+@Test("A failed state write keeps the typing instructions")
+func detailKeepsInstructionsOnSaveFailure() {
+    var failedStatus = detailStatus(unlockDelay: 300)
+    failedStatus.hasSaveFailed = true
+    #expect(failedStatus.detail == "Typing the string below starts a 5-minute countdown, then buys 20 minutes. Bought so far: 2. The state file could not be written; retrying.")
+}
+
+@Test("The delay text rounds seconds up like the countdown")
+func detailDelayRoundsUp() {
+    #expect(detailStatus(unlockDelay: 0.4).detail.hasPrefix("Typing the string below starts a 1-second countdown"))
+    #expect(detailStatus(unlockDelay: 59.5).detail.hasPrefix("Typing the string below starts a 1-minute countdown"))
 }
 
 @Test("A status from an older daemon without hasSaveFailed decodes as unknown")
