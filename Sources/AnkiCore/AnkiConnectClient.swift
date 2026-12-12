@@ -33,6 +33,12 @@ public struct AnkiConnectClient: Sendable {
         return cards
     }
 
+    /// Bytes of a file in Anki's media folder, or nil when the file does not exist.
+    public func retrieveMediaFile(filename: String) async throws -> Data? {
+        let mediaContent: MediaContent = try await call("retrieveMediaFile", params: ["filename": filename])
+        return mediaContent.fileData
+    }
+
     /// Records the grades in Anki. Needs a recent AnkiConnect with `answerCards`.
     public func answerCards(_ answers: [AnkiAnswer]) async throws {
         let answerParams = answers.map { ["cardId": $0.cardId, "ease": $0.ease] }
@@ -99,6 +105,23 @@ public struct AnkiConnectClient: Sendable {
 
         init(from decoder: Decoder) throws {
             card = try? AnkiCard(from: decoder)
+        }
+    }
+
+    /// The base64 text of a media file, or `false` when the file is missing.
+    private struct MediaContent: Decodable {
+        let fileData: Data?
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if let base64Text = try? container.decode(String.self) {
+                guard let decodedData = Data(base64Encoded: base64Text) else { throw AnkiError.invalidResponse }
+                fileData = decodedData
+            } else if (try? container.decode(Bool.self)) == false {
+                fileData = nil
+            } else {
+                throw AnkiError.invalidResponse
+            }
         }
     }
 

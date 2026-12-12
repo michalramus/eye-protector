@@ -73,10 +73,12 @@ display.
 3. Click Start session. Space shows the answer, keys 1–4 grade
    Again/Hard/Good/Easy. Each grade is sent to Anki as soon as you give it, and
    Anki syncs after the last card. Card HTML runs without scripts or remote
-   content.
+   content. Pictures from Anki's media folder show (PNG, JPEG, GIF, WebP, SVG,
+   BMP, up to 5 MB per card); audio is not supported.
 
 If Anki is not running, has no due cards, or does not answer within 3 s, the
-session starts as usual. Errors sending grades are only logged. Other displays
+session starts as usual. If only the pictures are not loaded by then, the
+cards show without them. Errors sending grades are only logged. Other displays
 show a hint while the review runs on the main one.
 
 ## Skipping and quitting

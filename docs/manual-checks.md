@@ -101,6 +101,9 @@ shut down. All three are deliberate — ADR 0004.
 - [ ] Each grade shows in Anki right after it is given; the session starts after the last card
 - [ ] Quit from the other display mid-review: grades already given are in Anki
 - [ ] A card with a remote image or link: nothing loads, clicking does nothing
+- [ ] A card with a picture from Anki media (question and answer side): the picture shows; a name with a space or non-ASCII letters works too
+- [ ] A card whose picture file is missing from Anki: broken image, card still reviewable
+- [ ] A card with an audio `[sound:...]` tag: no audio plays, no crash
 - [ ] Double-clicking Start while loading does not start twice
 - [ ] Two displays: review only on the main display
 - [ ] Anki not responding: the UI stays responsive, no watchdog kill

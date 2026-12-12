@@ -1,7 +1,7 @@
 import Foundation
 
-/// Loads up to `count` randomly picked due cards, or nothing on any failure, timeout or cancellation.
-/// Returns at the timeout even if the transport ignores cancellation.
+/// Loads up to `count` random due cards with their images inlined, or nothing on failure or cancellation.
+/// At the timeout it returns the cards loaded so far, those not yet inlined without images.
 public func loadFlashcards(
     client: AnkiConnectClient,
     deck: String,
@@ -15,11 +15,19 @@ public func loadFlashcards(
         var cardPicker = generator
         let reviewCardIds = Array(dueCardIds.shuffled(using: &cardPicker).prefix(max(0, count)))
         guard !reviewCardIds.isEmpty else { return [AnkiCard]() }
-        return (try? await client.fetchCardsInfo(cardIds: reviewCardIds)) ?? []
+        guard let fetchedCards = try? await client.fetchCardsInfo(cardIds: reviewCardIds) else { return [] }
+        race.setFallback(fetchedCards)
+        var reviewCards = fetchedCards
+        for cardIndex in reviewCards.indices {
+            if Task.isCancelled { break }
+            reviewCards[cardIndex] = await inlineCardImages(reviewCards[cardIndex], client: client)
+            race.setFallback(reviewCards)
+        }
+        return reviewCards
     }
     let timerTask = Task {
         try? await Task.sleep(for: timeout)
-        race.finish(with: [])
+        race.finishWithFallback()
     }
     let watchTask = Task {
         race.finish(with: await loadTask.value)
@@ -38,8 +46,18 @@ public func loadFlashcards(
 /// Delivers the first result given to `finish`, to whoever waits for it.
 private final class FirstResultRace: @unchecked Sendable {
     private let lock = NSLock()
+    private var fallbackCards: [AnkiCard] = []
     private var firstResult: [AnkiCard]?
     private var waiter: CheckedContinuation<[AnkiCard], Never>?
+
+    /// The cards to deliver if the timeout hits before the final result.
+    func setFallback(_ cards: [AnkiCard]) {
+        lock.withLock { fallbackCards = cards }
+    }
+
+    func finishWithFallback() {
+        finish(with: lock.withLock { fallbackCards })
+    }
 
     func finish(with cards: [AnkiCard]) {
         let waitingContinuation = lock.withLock { () -> CheckedContinuation<[AnkiCard], Never>? in
