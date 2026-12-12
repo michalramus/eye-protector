@@ -71,15 +71,9 @@ struct ConfigStore: Sendable {
 
 /// The config snapshot taken when a lockdown begins, owned by root.
 ///
-/// A missing or corrupt snapshot reads as none, and the daemon falls back to
-/// the disk config.
+/// Read raw: `LockdownPolicy` decides what a missing or corrupt one means.
 struct FrozenConfigStore: Sendable {
     let path: String
-
-    func load() -> FrozenConfig? {
-        guard let data = FileManager.default.contents(atPath: path) else { return nil }
-        return try? CurfewCoding.decoder.decode(FrozenConfig.self, from: data)
-    }
 
     func read() -> StoredFile {
         readStoredFile(atPath: path)

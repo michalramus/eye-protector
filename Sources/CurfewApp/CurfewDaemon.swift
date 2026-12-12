@@ -18,7 +18,8 @@ final class CurfewDaemon: Sendable {
         var diskConfig: CurfewConfig
         var configModifiedAt: Date?
         var frozenConfig: FrozenConfig?
-        var persistedFrozenConfig: FrozenConfig?
+        /// The snapshot file may not match `frozenConfig` and needs writing or removing.
+        var isFrozenConfigFileDirty = true
         var hasFrozenConfigWriteFailed = false
         var state: CurfewState
         var persisted: CurfewState
@@ -54,19 +55,15 @@ final class CurfewDaemon: Sendable {
 
         let now = Date()
         let diskConfig = configStore.load()
-        let storedFrozenConfig = frozenConfigStore.load()
-        let resolution = LockdownPolicy.resolveConfig(
-            frozenConfig: storedFrozenConfig, inForceConfig: storedFrozenConfig?.config ?? diskConfig,
-            diskConfig: diskConfig, now: now)
+        let resolution = LockdownPolicy.resolveStartupConfig(
+            frozenConfigFile: frozenConfigStore.read(), diskConfig: diskConfig, now: now)
         let state = stateStore.load(now: now)
         box = Mutex(
             Box(
                 config: resolution.config,
                 diskConfig: diskConfig,
                 configModifiedAt: configStore.modifiedAt(),
-                // The stored snapshot, so the first tick logs any freeze or unfreeze.
-                frozenConfig: storedFrozenConfig,
-                persistedFrozenConfig: storedFrozenConfig,
+                frozenConfig: resolution.frozenConfig,
                 state: state,
                 persisted: state,
                 persistedAt: now,
@@ -100,6 +97,9 @@ final class CurfewDaemon: Sendable {
     func prepare() {
         prepareDirectories()
         log.record("daemon started (pid \(getpid()))")
+        if let frozenConfig = box.withLock({ $0.frozenConfig }) {
+            log.record("config frozen until \(LockdownPolicy.formatLockdownEnd(frozenConfig.until))")
+        }
     }
 
     /// The one-second tick on its own thread, so that a caller that has
@@ -183,8 +183,9 @@ final class CurfewDaemon: Sendable {
                 log.record("config unfrozen")
             }
             box.frozenConfig = resolution.frozenConfig
+            box.isFrozenConfigFileDirty = true
         }
-        persistFrozenConfigIfChanged(&box)
+        persistFrozenConfigIfDirty(&box)
 
         guard resolution.config != box.config else { return }
         box.config = resolution.config
@@ -192,15 +193,15 @@ final class CurfewDaemon: Sendable {
     }
 
     /// Writes or removes the snapshot file, retrying on the next tick when that fails.
-    private func persistFrozenConfigIfChanged(_ box: inout Box) {
-        guard box.frozenConfig != box.persistedFrozenConfig else { return }
+    private func persistFrozenConfigIfDirty(_ box: inout Box) {
+        guard box.isFrozenConfigFileDirty else { return }
         do {
             if let frozenConfig = box.frozenConfig {
                 try frozenConfigStore.save(frozenConfig)
             } else {
                 try frozenConfigStore.remove()
             }
-            box.persistedFrozenConfig = box.frozenConfig
+            box.isFrozenConfigFileDirty = false
             box.hasFrozenConfigWriteFailed = false
         } catch {
             if !box.hasFrozenConfigWriteFailed {
