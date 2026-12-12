@@ -96,10 +96,14 @@ extension LockdownPolicy {
         now: Date,
         calendar: Calendar = .current
     ) -> UninstallDecision {
+        var frozenConfig: FrozenConfig?
+        if case .contents(let snapshotData) = frozenConfigFile {
+            frozenConfig = try? CurfewCoding.decoder.decode(FrozenConfig.self, from: snapshotData)
+        }
         guard case .contents(let configData) = configFile,
             let diskConfig = try? CurfewCoding.decoder.decode(CurfewConfig.self, from: configData)
         else { return .undecidable }
-        let resolution = resolveConfig(frozenConfig: nil, diskConfig: diskConfig, now: now, calendar: calendar)
+        let resolution = resolveConfig(frozenConfig: frozenConfig, diskConfig: diskConfig, now: now, calendar: calendar)
         return resolution.frozenConfig.map { .locked(until: $0.until) } ?? .allowed
     }
 }

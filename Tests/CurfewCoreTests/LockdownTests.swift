@@ -135,3 +135,12 @@ func uninstallLockedInsideLockdown() {
         frozenConfigFile: .missing, configFile: makeConfigFile(.default), now: date(17, 18), calendar: calendar)
     #expect(decision == .locked(until: date(18, 11)))
 }
+
+@Test("A frozen snapshot locks uninstall even when the disk config would allow it")
+func uninstallUsesFrozenSnapshot() throws {
+    let snapshotData = try CurfewCoding.encoder.encode(FrozenConfig(config: .default, until: date(18, 11)))
+    let decision = LockdownPolicy.decideUninstall(
+        frozenConfigFile: .contents(snapshotData), configFile: makeConfigFile(laterNightConfig),
+        now: date(17, 19), calendar: calendar)
+    #expect(decision == .locked(until: date(18, 11)))
+}
