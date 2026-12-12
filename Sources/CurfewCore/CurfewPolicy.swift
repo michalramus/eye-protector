@@ -115,7 +115,7 @@ public struct CurfewPolicy: Sendable {
         }
 
         if let delayEnd = updated.delayEndsAtUptime {
-            if let periodEnd = updated.delayPeriodEndsAt, now >= periodEnd {
+            if schedule.period(at: now) == .free || updated.delayPeriodEndsAt.map({ now >= $0 }) == true {
                 updated.delayEndsAtUptime = nil
                 updated.delayPeriodEndsAt = nil
             } else if awakeUptime >= delayEnd {
