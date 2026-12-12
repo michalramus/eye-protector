@@ -62,32 +62,46 @@ public struct Schedule: Sendable {
 
     /// The next instant at which a free period turns into a blocked one.
     public func nextShieldRise(after now: Date) -> Date? {
+        nextShieldRise(after: now, within: Self.searchLimit)
+    }
+
+    /// The next shield rise no further than `within` seconds ahead.
+    public func nextShieldRise(after now: Date, within searchLength: TimeInterval) -> Date? {
         guard period(at: now) == .free else { return nil }
-        return findNextInstant(after: now) { period(at: $0) != .free }
+        return findNextInstant(after: now, within: searchLength) { period(at: $0) != .free }
     }
 
     /// The next instant at which a blocked period turns into a free one.
     public func nextShieldFall(after now: Date) -> Date? {
         guard period(at: now) != .free else { return nil }
-        return findNextInstant(after: now) { period(at: $0) == .free }
+        return findNextInstant(after: now, within: Self.searchLimit) { period(at: $0) == .free }
     }
 
+    /// Eight days, longer than any gap a weekly schedule makes.
+    private static let searchLimit: TimeInterval = 8 * 24 * 3600
+
     /// Walks forward a minute at a time, so a reader can check it by eye.
-    /// Gives up after eight days, longer than any gap a weekly schedule makes.
-    private func findNextInstant(after now: Date, matching isMatch: (Date) -> Bool) -> Date? {
+    /// Gives up past `searchLength` seconds after `now`.
+    private func findNextInstant(
+        after now: Date,
+        within searchLength: TimeInterval,
+        matching isMatch: (Date) -> Bool
+    ) -> Date? {
         let fields = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: now)
         guard var cursor = calendar.date(from: fields) else { return nil }
 
-        let limit = now.addingTimeInterval(8 * 24 * 3600)
-        while cursor <= limit {
+        let limit = now.addingTimeInterval(searchLength)
+        while true {
             guard let nextMinute = calendar.date(byAdding: .minute, value: 1, to: cursor) else {
                 return nil
             }
             cursor = nextMinute
+            if cursor > limit {
+                return nil
+            }
             if isMatch(cursor) {
                 return cursor
             }
         }
-        return nil
     }
 }

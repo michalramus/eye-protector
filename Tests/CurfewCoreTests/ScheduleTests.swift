@@ -150,3 +150,10 @@ func noFallWhenAlwaysBlocked() {
     let schedule = schedule(CurfewConfig(weekendDays: Set(1...7)))
     #expect(schedule.nextShieldFall(after: date(2026, 11, 17, 12, 0)) == nil)
 }
+
+@Test("A bounded rise search finds a rise inside the bound and nothing beyond it")
+func boundedShieldRise() {
+    let schedule = schedule()
+    #expect(schedule.nextShieldRise(after: date(2026, 11, 17, 18, 0), within: 2 * 3600) == date(2026, 11, 17, 20, 0))
+    #expect(schedule.nextShieldRise(after: date(2026, 11, 17, 17, 59), within: 2 * 3600) == nil)
+}
