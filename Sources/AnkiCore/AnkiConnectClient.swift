@@ -18,6 +18,11 @@ public struct AnkiConnectClient: Sendable {
         try await call("findCards", params: ["query": Self.makeDueQuery(deck: deck)])
     }
 
+    /// Rendered question, answer and styling for the given cards.
+    public func fetchCardsInfo(cardIds: [Int]) async throws -> [AnkiCard] {
+        try await call("cardsInfo", params: ["cards": cardIds])
+    }
+
     private static func makeDueQuery(deck: String) -> String {
         guard !deck.isEmpty else { return "is:due" }
         let escapedDeck = deck
