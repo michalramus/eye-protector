@@ -93,15 +93,13 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
 
     private func handle(_ response: CurfewResponse?) {
         guard case .submitted(let outcome, let status)? = response else {
-            shownChallenge = nil
-            shield.model.challenge = nil
+            clearShownChallenge()
             shield.model.note = "The daemon did not answer. Trying again."
             poll()
             return
         }
 
-        shownChallenge = nil
-        shield.model.challenge = nil
+        clearShownChallenge()
         apply(status)
         if case .rejected(let reason) = outcome {
             shield.model.note = reason
@@ -112,10 +110,7 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
 
     private func apply(_ status: CurfewStatus) {
         guard status.shield else {
-            shownChallenge = nil
-            shield.model.challenge = nil
-            shield.model.countdown = nil
-            shield.model.note = nil
+            clearShownChallenge()
             shield.dismiss()
 
             if status.warning, let raisesAt = status.raisesAt {
@@ -146,18 +141,22 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
                 }
             }
         case .countdown(let text):
-            shownChallenge = nil
-            shield.model.challenge = nil
-            shield.model.note = nil
+            clearShownChallenge()
             shield.model.countdown = text
         case .blocked, .clear:
-            shownChallenge = nil
-            shield.model.challenge = nil
-            shield.model.countdown = nil
+            clearShownChallenge()
         }
 
         shield.hideWarning()
         shield.present()
+    }
+
+    /// Empties the challenge, countdown and note, and forgets which challenge was shown.
+    private func clearShownChallenge() {
+        shownChallenge = nil
+        shield.model.challenge = nil
+        shield.model.countdown = nil
+        shield.model.note = nil
     }
 
     private static func headline(for status: CurfewStatus) -> String {
