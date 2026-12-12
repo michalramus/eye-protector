@@ -4,6 +4,7 @@ import Testing
 @testable import AnkiCore
 
 private let okReply = makeReply(#"{"result":null,"error":null}"#)
+private let recordedReply = makeReply(#"{"result":[true],"error":null}"#)
 
 private func readAction(_ body: Data) -> String? {
     parseJSON(body)["action"] as? String
@@ -11,7 +12,7 @@ private func readAction(_ body: Data) -> String? {
 
 @Test("Grades are sent first, then sync")
 func submitSendsGradesThenSync() async {
-    let transport = FakeTransport(replies: [okReply, okReply])
+    let transport = FakeTransport(replies: [recordedReply, okReply])
     let client = AnkiConnectClient(transport: transport)
 
     let failures = await submitGrades([AnkiAnswer(cardId: 1, ease: 3)], client: client)
@@ -22,7 +23,7 @@ func submitSendsGradesThenSync() async {
 
 @Test("A sync failure is reported but does not throw")
 func submitIgnoresSyncFailure() async {
-    let transport = FakeTransport(replies: [okReply, makeReply(#"{"result":null,"error":"sync failed"}"#)])
+    let transport = FakeTransport(replies: [recordedReply, makeReply(#"{"result":null,"error":"sync failed"}"#)])
     let failures = await submitGrades(
         [AnkiAnswer(cardId: 1, ease: 3)], client: AnkiConnectClient(transport: transport))
     #expect(failures == [.anki("sync failed")])
@@ -53,4 +54,14 @@ func submitSkipsSyncWhenUnreachable() async {
         [AnkiAnswer(cardId: 1, ease: 3)], client: AnkiConnectClient(transport: transport))
     #expect(transport.requestBodies.compactMap(readAction) == ["answerCards"])
     #expect(failures == [.transport])
+}
+
+@Test("Cards Anki did not record are reported and sync still runs")
+func submitReportsUnrecordedCards() async {
+    let transport = FakeTransport(replies: [makeReply(#"{"result":[true,false],"error":null}"#), okReply])
+    let failures = await submitGrades(
+        [AnkiAnswer(cardId: 5, ease: 3), AnkiAnswer(cardId: 6, ease: 1)],
+        client: AnkiConnectClient(transport: transport))
+    #expect(failures == [.cardsNotRecorded([6])])
+    #expect(transport.requestBodies.compactMap(readAction) == ["answerCards", "sync"])
 }

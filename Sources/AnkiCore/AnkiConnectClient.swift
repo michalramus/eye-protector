@@ -26,7 +26,9 @@ public struct AnkiConnectClient: Sendable {
     /// Records the grades in Anki. Needs a recent AnkiConnect with `answerCards`.
     public func answerCards(_ answers: [AnkiAnswer]) async throws {
         let answerParams = answers.map { ["cardId": $0.cardId, "ease": $0.ease] }
-        let _: Ignored = try await call("answerCards", params: ["answers": answerParams])
+        let recordedFlags: [Bool] = try await call("answerCards", params: ["answers": answerParams])
+        let unrecordedCardIds = zip(answers, recordedFlags).filter { !$0.1 }.map(\.0.cardId)
+        if !unrecordedCardIds.isEmpty { throw AnkiError.cardsNotRecorded(unrecordedCardIds) }
     }
 
     /// Asks Anki to sync the collection.
@@ -84,6 +86,8 @@ public enum AnkiError: Error, Equatable, Sendable {
     case transport
     /// AnkiConnect answered with this error message.
     case anki(String)
+    /// Anki did not record the grades of these cards.
+    case cardsNotRecorded([Int])
     /// The reply was not the expected JSON shape.
     case invalidResponse
 }
