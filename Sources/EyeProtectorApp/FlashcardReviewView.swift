@@ -64,15 +64,15 @@ private enum RemoteContentBlocker {
     private static var compileTask: Task<WKContentRuleList?, Never>?
 
     /// Nil when the list cannot be built; callers must then not load remote-capable HTML.
-    static func ruleList() async -> WKContentRuleList? {
+    static func getRuleList() async -> WKContentRuleList? {
         if let compileTask { return await compileTask.value }
         let task = Task { @MainActor () -> WKContentRuleList? in
             let store = WKContentRuleListStore.default()
-            if let existing = try? await store?.contentRuleList(forIdentifier: "BlockRemote") {
+            if let existing = try? await store?.contentRuleList(forIdentifier: "BlockRemote-v1") {
                 return existing
             }
             return try? await store?.compileContentRuleList(
-                forIdentifier: "BlockRemote",
+                forIdentifier: "BlockRemote-v1",
                 encodedContentRuleList: encodedRules
             )
         }
@@ -97,7 +97,7 @@ private struct CardWebView: NSViewRepresentable {
         webView.setValue(false, forKey: "drawsBackground")
         context.coordinator.webView = webView
         Task { @MainActor in
-            let ruleList = await RemoteContentBlocker.ruleList()
+            let ruleList = await RemoteContentBlocker.getRuleList()
             if let ruleList { webView.configuration.userContentController.add(ruleList) }
             context.coordinator.markReady(isBlockingRemote: ruleList != nil)
         }
@@ -133,15 +133,11 @@ private struct CardWebView: NSViewRepresentable {
             guard isReady else { return }
             let document = Self.makeDocument(
                 css: isBlockingRemote ? pendingCss : "",
-                html: isBlockingRemote ? pendingHtml : Self.plainText(of: pendingHtml)
+                html: isBlockingRemote ? pendingHtml : makePlainText(of: pendingHtml)
             )
             guard document != lastDocument else { return }
             lastDocument = document
             webView?.loadHTMLString(document, baseURL: nil)
-        }
-
-        private static func plainText(of html: String) -> String {
-            html.replacing(/<[^>]*>/, with: "").replacingOccurrences(of: "<", with: "&lt;")
         }
 
         private static func makeDocument(css: String, html: String) -> String {
