@@ -123,3 +123,30 @@ func graceByPeriod() {
     #expect(schedule.grace(for: .night) == 20 * 60)
     #expect(schedule.grace(for: .weekend) == 30 * 60)
 }
+
+// MARK: - Next fall
+
+@Test("A night that wraps midnight falls at the end time of the next morning")
+func fallAfterWrappingNight() {
+    let schedule = schedule()
+    #expect(schedule.nextShieldFall(after: date(2026, 11, 17, 21, 0)) == date(2026, 11, 18, 11, 0))
+    #expect(schedule.nextShieldFall(after: date(2026, 11, 18, 3, 0)) == date(2026, 11, 18, 11, 0))
+}
+
+@Test("A Friday night flows through the weekend and falls on Monday morning")
+func fallAfterFridayNight() {
+    let schedule = schedule()
+    #expect(schedule.nextShieldFall(after: date(2026, 11, 20, 22, 0)) == date(2026, 11, 23, 11, 0))
+}
+
+@Test("A fall is never reported while the period is already free")
+func noFallWhenFree() {
+    let schedule = schedule()
+    #expect(schedule.nextShieldFall(after: date(2026, 11, 17, 12, 0)) == nil)
+}
+
+@Test("A config that blocks every day has no next fall, and the search ends")
+func noFallWhenAlwaysBlocked() {
+    let schedule = schedule(CurfewConfig(weekendDays: Set(1...7)))
+    #expect(schedule.nextShieldFall(after: date(2026, 11, 17, 12, 0)) == nil)
+}
