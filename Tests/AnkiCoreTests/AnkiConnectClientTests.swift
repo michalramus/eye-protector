@@ -213,3 +213,32 @@ func cardsInfoAllBrokenIsInvalid() async {
         try await client.fetchCardsInfo(cardIds: [1, 2])
     }
 }
+
+@Test("retrieveMediaFile sends the filename and decodes the base64 result")
+func retrieveMediaFileDecodes() async throws {
+    let transport = FakeTransport(replies: [makeReply(#"{"result":"aGVsbG8=","error":null}"#)])
+    let client = AnkiConnectClient(transport: transport)
+
+    let fileData = try await client.retrieveMediaFile(filename: "cat.png")
+
+    #expect(fileData == Data("hello".utf8))
+    let request = parseJSON(transport.requestBodies[0])
+    #expect(request["action"] as? String == "retrieveMediaFile")
+    #expect(request["version"] as? Int == 6)
+    let params = request["params"] as? [String: Any]
+    #expect(params?["filename"] as? String == "cat.png")
+}
+
+@Test("retrieveMediaFile returns nil when the file is missing")
+func retrieveMediaFileMissing() async throws {
+    let client = AnkiConnectClient(transport: FakeTransport(replies: [makeReply(#"{"result":false,"error":null}"#)]))
+    #expect(try await client.retrieveMediaFile(filename: "gone.png") == nil)
+}
+
+@Test("retrieveMediaFile surfaces an Anki error and bad base64")
+func retrieveMediaFileErrors() async {
+    let errorClient = AnkiConnectClient(transport: FakeTransport(replies: [makeReply(#"{"result":null,"error":"nope"}"#)]))
+    await #expect(throws: AnkiError.anki("nope")) { try await errorClient.retrieveMediaFile(filename: "a.png") }
+    let garbageClient = AnkiConnectClient(transport: FakeTransport(replies: [makeReply(#"{"result":"!!!","error":null}"#)]))
+    await #expect(throws: AnkiError.invalidResponse) { try await garbageClient.retrieveMediaFile(filename: "a.png") }
+}
