@@ -62,6 +62,10 @@ func printStatus() {
         if let cooldownRemaining = status.cooldownRemaining {
             print("cooldown:  \(CurfewStatus.formatMinutesSeconds(remaining: cooldownRemaining))")
         }
+        if let lockdownUntil = status.lockdownUntil {
+            let lockdownEndText = lockdownUntil == .distantFuture ? "no end" : formatter.string(from: lockdownUntil)
+            print("lockdown:  until \(lockdownEndText)")
+        }
         if status.hasSaveFailed == true {
             print("problem:   the state file could not be written; retrying")
         }
