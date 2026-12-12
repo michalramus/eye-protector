@@ -49,6 +49,10 @@ struct ConfigStore: Sendable {
         return config
     }
 
+    func read() -> StoredFile {
+        readStoredFile(atPath: path)
+    }
+
     func modifiedAt() -> Date? {
         try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date
     }
@@ -63,6 +67,44 @@ struct ConfigStore: Sendable {
             ofItemAtPath: path
         )
     }
+}
+
+/// The config snapshot taken when a lockdown begins, owned by root.
+///
+/// A missing or corrupt snapshot reads as none, and the daemon falls back to
+/// the disk config.
+struct FrozenConfigStore: Sendable {
+    let path: String
+
+    func load() -> FrozenConfig? {
+        guard let data = FileManager.default.contents(atPath: path) else { return nil }
+        return try? CurfewCoding.decoder.decode(FrozenConfig.self, from: data)
+    }
+
+    func read() -> StoredFile {
+        readStoredFile(atPath: path)
+    }
+
+    func save(_ frozenConfig: FrozenConfig) throws {
+        let data = try CurfewCoding.encoder.encode(frozenConfig)
+        try data.write(to: URL(fileURLWithPath: path), options: [.atomic])
+        try? FileManager.default.setAttributes(
+            [.posixPermissions: 0o600],
+            ofItemAtPath: path
+        )
+    }
+
+    func remove() throws {
+        guard FileManager.default.fileExists(atPath: path) else { return }
+        try FileManager.default.removeItem(atPath: path)
+    }
+}
+
+/// Reads a whole file, telling a missing file apart from one that cannot be read.
+private func readStoredFile(atPath path: String) -> StoredFile {
+    guard FileManager.default.fileExists(atPath: path) else { return .missing }
+    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return .unreadable }
+    return .contents(data)
 }
 
 /// An append-only record of what the curfew did.

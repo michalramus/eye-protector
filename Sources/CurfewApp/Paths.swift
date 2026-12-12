@@ -60,6 +60,9 @@ struct Paths: Sendable {
     var state: String { supportDirectory + "/state.json" }
     var events: String { supportDirectory + "/events.log" }
 
+    /// The config held fixed during a lockdown.
+    var frozenConfig: String { supportDirectory + "/frozen-config.json" }
+
     /// Present once Curfew has tried to register itself as a login item.
     var loginItemMarker: String { supportDirectory + "/login-item-registered" }
 
