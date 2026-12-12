@@ -63,6 +63,9 @@ struct Paths: Sendable {
     /// The config held fixed during a lockdown.
     var frozenConfig: String { supportDirectory + "/frozen-config.json" }
 
+    /// The modification time of the last config file logged as rejected.
+    var rejectedConfigMarker: String { supportDirectory + "/rejected-config" }
+
     /// Present once Curfew has tried to register itself as a login item.
     var loginItemMarker: String { supportDirectory + "/login-item-registered" }
 

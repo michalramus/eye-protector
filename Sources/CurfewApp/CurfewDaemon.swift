@@ -55,9 +55,6 @@ final class CurfewDaemon: Sendable {
 
         let now = Date()
         let diskAcceptance = configStore.loadAccepted(keeping: .default, now: now)
-        if diskAcceptance.isRejected {
-            log.record("config rejected (no free time)")
-        }
         let diskConfig = diskAcceptance.config
         let resolution = LockdownPolicy.resolveStartupConfig(
             frozenConfigFile: frozenConfigStore.read(), diskConfig: diskConfig, now: now)
@@ -101,6 +98,9 @@ final class CurfewDaemon: Sendable {
     func prepare() {
         prepareDirectories()
         log.record("daemon started (pid \(getpid()))")
+        if configStore.loadAccepted(keeping: .default, now: Date()).isRejected {
+            logRejectedConfigOnce()
+        }
         if let frozenConfig = box.withLock({ $0.frozenConfig }) {
             log.record("config frozen until \(LockdownPolicy.formatLockdownEnd(frozenConfig.until))")
         }
@@ -166,7 +166,7 @@ final class CurfewDaemon: Sendable {
 
         let diskAcceptance = configStore.loadAccepted(keeping: box.diskConfig, now: now)
         if diskAcceptance.isRejected {
-            log.record("config rejected (no free time)")
+            logRejectedConfigOnce()
         }
         let diskConfig = diskAcceptance.config
         guard diskConfig != box.diskConfig else { return }
@@ -174,6 +174,14 @@ final class CurfewDaemon: Sendable {
         if let frozenConfig = box.frozenConfig, frozenConfig.config != diskConfig {
             log.record("config change ignored (lockdown)")
         }
+    }
+
+    /// Logs the rejection once per config file change, also across restarts.
+    private func logRejectedConfigOnce() {
+        guard RejectedConfigMarker(path: paths.rejectedConfigMarker).isNew(modifiedAt: configStore.modifiedAt()) else {
+            return
+        }
+        log.record("config rejected (no free time)")
     }
 
     /// Freezes or unfreezes the config as the lockdown begins or ends, and puts the result in force.

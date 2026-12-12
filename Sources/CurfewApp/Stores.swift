@@ -58,6 +58,21 @@ struct ConfigStore: Sendable {
     }
 }
 
+/// Remembers which rejected config file was already logged, so a restart does not log it again.
+struct RejectedConfigMarker: Sendable {
+    let path: String
+
+    /// True the first time this modification time is seen; records it.
+    func isNew(modifiedAt: Date?) -> Bool {
+        let stamp = modifiedAt.map { String($0.timeIntervalSince1970) } ?? "none"
+        if let data = FileManager.default.contents(atPath: path), String(decoding: data, as: UTF8.self) == stamp {
+            return false
+        }
+        try? Data(stamp.utf8).write(to: URL(fileURLWithPath: path), options: [.atomic])
+        return true
+    }
+}
+
 /// The config snapshot taken when a lockdown begins, owned by root.
 ///
 /// Read raw: `LockdownPolicy` decides what a missing or corrupt one means.
