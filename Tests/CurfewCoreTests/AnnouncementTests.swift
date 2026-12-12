@@ -16,36 +16,36 @@ func delayingIsShieldUp() {
 
 @Test("The shield rising is announced with its reason")
 func announcesShieldUp() {
-    #expect(ShieldDecision.announcement(from: clearDecision, to: nightShield) == "shield up (night)")
-    #expect(ShieldDecision.announcement(from: nil, to: nightShield) == "shield up (night)")
+    #expect(ShieldDecision.makeAnnouncement(from: clearDecision, to: nightShield) == "shield up (night)")
+    #expect(ShieldDecision.makeAnnouncement(from: nil, to: nightShield) == "shield up (night)")
 }
 
 @Test("A delay starting is announced and is not a shield change")
 func announcesDelayStart() {
-    #expect(ShieldDecision.announcement(from: nightShield, to: .delaying(remaining: 300)) == "delay started")
+    #expect(ShieldDecision.makeAnnouncement(from: nightShield, to: .delaying(remaining: 300)) == "delay started")
 }
 
 @Test("A delay counting down says nothing")
 func staysQuietWhileDelaying() {
-    #expect(ShieldDecision.announcement(from: .delaying(remaining: 5), to: .delaying(remaining: 4)) == nil)
+    #expect(ShieldDecision.makeAnnouncement(from: .delaying(remaining: 5), to: .delaying(remaining: 4)) == nil)
 }
 
 @Test("The shield going down after a delay is announced once")
 func announcesShieldDownAfterDelay() {
-    #expect(ShieldDecision.announcement(from: .delaying(remaining: 0), to: clearDecision) == "shield down")
+    #expect(ShieldDecision.makeAnnouncement(from: .delaying(remaining: 0), to: clearDecision) == "shield down")
 }
 
 @Test("A first look at a clear screen says nothing")
 func staysQuietOnFirstClear() {
-    #expect(ShieldDecision.announcement(from: nil, to: clearDecision) == nil)
+    #expect(ShieldDecision.makeAnnouncement(from: nil, to: clearDecision) == nil)
 }
 
 @Test("Clear to warning says nothing")
 func staysQuietClearToWarning() {
-    #expect(ShieldDecision.announcement(from: clearDecision, to: .warning(raisesAt: Date())) == nil)
+    #expect(ShieldDecision.makeAnnouncement(from: clearDecision, to: .warning(raisesAt: Date())) == nil)
 }
 
 @Test("A delay that ends in a shield, not in a clear, is a cancel and not a shield rising")
 func announcesDelayCancelled() {
-    #expect(ShieldDecision.announcement(from: .delaying(remaining: 5), to: .shielded(.clockRolledBack)) == "delay cancelled (clock rolled back)")
+    #expect(ShieldDecision.makeAnnouncement(from: .delaying(remaining: 5), to: .shielded(.clockRolledBack)) == "delay cancelled (clock rolled back)")
 }

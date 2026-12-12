@@ -183,7 +183,7 @@ public struct CurfewPolicy: Sendable {
     }
 
     /// Judges a typed string against the challenge on the shield.
-    public func submitting(
+    public func submit(
         _ text: String,
         challenge: String?,
         state: CurfewState,
@@ -204,7 +204,7 @@ public struct CurfewPolicy: Sendable {
             // would make the date setting the cheapest bypass in the design.
             return reject(
                 "The system clock was moved backwards. "
-                    + "The shield lifts once real time passes \(Self.shortTime(state.lastSeen))."
+                    + "The shield lifts once real time passes \(Self.formatShortTime(state.lastSeen))."
             )
         case .shielded:
             break
@@ -225,7 +225,7 @@ public struct CurfewPolicy: Sendable {
     }
 
     /// A date as "Tue 22:00", for messages and the event log.
-    public static func shortTime(_ date: Date) -> String {
+    public static func formatShortTime(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "EEE HH:mm"
         return formatter.string(from: date)

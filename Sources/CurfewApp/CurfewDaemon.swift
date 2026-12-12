@@ -160,7 +160,7 @@ final class CurfewDaemon: Sendable {
 
     private func announce(_ box: inout Box, decision: ShieldDecision) {
         defer { box.lastDecision = decision }
-        if let line = ShieldDecision.announcement(from: box.lastDecision, to: decision) {
+        if let line = ShieldDecision.makeAnnouncement(from: box.lastDecision, to: decision) {
             log.record(line)
         }
     }
@@ -176,21 +176,21 @@ final class CurfewDaemon: Sendable {
         now: Date,
         awakeUptime: TimeInterval
     ) -> ShieldDecision {
-        let observed = policy.observing(box.state, now: now, awakeUptime: awakeUptime)
+        let observedState = policy.observing(box.state, now: now, awakeUptime: awakeUptime)
 
-        if observed.unlockCount != box.state.unlockCount, let until = observed.unlockedUntil {
+        if observedState.unlockCount != box.state.unlockCount, let until = observedState.unlockedUntil {
             do {
-                try stateStore.save(observed)
+                try stateStore.save(observedState)
             } catch {
                 log.record("unlock not recorded: \(error)")
                 return policy.decide(box.state, now: now, awakeUptime: awakeUptime)
             }
-            box.persisted = observed
+            box.persisted = observedState
             box.persistedAt = now
-            log.record("delay finished, unlocked until \(CurfewPolicy.shortTime(until)) (#\(observed.unlockCount))")
+            log.record("delay finished, unlocked until \(CurfewPolicy.formatShortTime(until)) (#\(observedState.unlockCount))")
         }
 
-        box.state = observed
+        box.state = observedState
         return policy.decide(box.state, now: now, awakeUptime: awakeUptime)
     }
 
@@ -299,7 +299,7 @@ final class CurfewDaemon: Sendable {
         now: Date,
         awakeUptime: TimeInterval
     ) -> CurfewResponse {
-        let result = policy.submitting(
+        let result = policy.submit(
             text,
             challenge: box.challenge?.text,
             state: box.state,
@@ -325,7 +325,7 @@ final class CurfewDaemon: Sendable {
         switch result.response {
         case .unlocked(let until):
             box.challenge = nil
-            log.record("unlocked until \(CurfewPolicy.shortTime(until)) (#\(result.state.unlockCount))")
+            log.record("unlocked until \(CurfewPolicy.formatShortTime(until)) (#\(result.state.unlockCount))")
         case .delayStarted:
             box.challenge = nil
         case .status, .rejected:
