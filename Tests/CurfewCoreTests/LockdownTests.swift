@@ -67,3 +67,15 @@ func lockdownWithoutShieldFall() {
     let policy = makeLockdownPolicy(CurfewConfig(weekendDays: Set(1...7)))
     #expect(policy.getLockdownEnd(now: date(17, 12)) == .distantFuture)
 }
+
+// MARK: - Frozen config
+
+private let laterNightConfig = CurfewConfig(nightStart: TimeOfDay(hour: 23, minute: 0))
+
+@Test("Entering the lockdown freezes the disk config until the lockdown ends")
+func enteringLockdownFreezesConfig() {
+    let resolution = LockdownPolicy.resolveConfig(
+        frozenConfig: nil, diskConfig: .default, now: date(17, 18), calendar: calendar)
+    #expect(resolution.config == .default)
+    #expect(resolution.frozenConfig == FrozenConfig(config: .default, until: date(18, 11)))
+}

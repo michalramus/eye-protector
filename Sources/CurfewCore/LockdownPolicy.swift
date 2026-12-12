@@ -29,3 +29,36 @@ public struct LockdownPolicy: Sendable {
         getLockdownEnd(now: now) != nil
     }
 }
+
+/// The config held fixed during a lockdown, and when the lockdown ends.
+public struct FrozenConfig: Codable, Equatable, Sendable {
+    public var config: CurfewConfig
+    public var until: Date
+
+    public init(config: CurfewConfig, until: Date) {
+        self.config = config
+        self.until = until
+    }
+}
+
+/// The config in force and the snapshot to keep.
+public struct ConfigResolution: Equatable, Sendable {
+    public var config: CurfewConfig
+    public var frozenConfig: FrozenConfig?
+}
+
+extension LockdownPolicy {
+    /// Picks the config in force at `now`: the disk config, frozen while a lockdown runs.
+    public static func resolveConfig(
+        frozenConfig: FrozenConfig?,
+        diskConfig: CurfewConfig,
+        now: Date,
+        calendar: Calendar = .current
+    ) -> ConfigResolution {
+        let diskPolicy = LockdownPolicy(schedule: Schedule(config: diskConfig, calendar: calendar))
+        guard let lockdownEnd = diskPolicy.getLockdownEnd(now: now) else {
+            return ConfigResolution(config: diskConfig, frozenConfig: nil)
+        }
+        return ConfigResolution(config: diskConfig, frozenConfig: FrozenConfig(config: diskConfig, until: lockdownEnd))
+    }
+}
