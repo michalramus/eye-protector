@@ -255,6 +255,8 @@ final class CurfewDaemon: Sendable {
                 let decisionAfterSubmit = policy.decide(box.state, now: now, awakeUptime: awakeUptime)
                 issueOrRetireChallenge(&box, decision: decisionAfterSubmit)
                 return .submitted(outcome, status: status(box, policy: policy, decision: decisionAfterSubmit, now: now))
+            case .lockdownStatus:
+                return .lockdown(until: LockdownPolicy(schedule: policy.schedule).getLockdownEnd(now: now))
             }
         }
     }

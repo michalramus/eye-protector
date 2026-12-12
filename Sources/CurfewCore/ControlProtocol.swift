@@ -10,6 +10,8 @@ import Foundation
 public enum CurfewRequest: Codable, Equatable, Sendable {
     case status
     case submit(text: String)
+    /// Asks when the lockdown ends, for `--uninstall`.
+    case lockdownStatus
 }
 
 /// Why the shield is up, in a form that survives the wire.
@@ -132,6 +134,8 @@ public enum CurfewResponse: Codable, Equatable, Sendable {
     case status(CurfewStatus)
     /// The answer to a submit, with the status as it is after it.
     case submitted(SubmitOutcome, status: CurfewStatus)
+    /// When the lockdown ends, or nil when none is running.
+    case lockdown(until: Date?)
 }
 
 /// One JSON object per line, UTF-8, newline-terminated.

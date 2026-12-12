@@ -67,3 +67,13 @@ func statusWithoutCooldownDecodes() throws {
     let olderData = try JSONSerialization.data(withJSONObject: fields)
     #expect(try CurfewCoding.decoder.decode(CurfewStatus.self, from: olderData).cooldownRemaining == nil)
 }
+
+@Test("A lockdown status request and its answer round-trip")
+func lockdownStatusRoundTrips() throws {
+    let requestData = try CurfewCoding.encoder.encode(CurfewRequest.lockdownStatus)
+    #expect(try CurfewCoding.decoder.decode(CurfewRequest.self, from: requestData) == .lockdownStatus)
+    for lockdownEnd in [Date(timeIntervalSince1970: 1_800_000_000), nil] {
+        let responseData = try CurfewCoding.encoder.encode(CurfewResponse.lockdown(until: lockdownEnd))
+        #expect(try CurfewCoding.decoder.decode(CurfewResponse.self, from: responseData) == .lockdown(until: lockdownEnd))
+    }
+}
