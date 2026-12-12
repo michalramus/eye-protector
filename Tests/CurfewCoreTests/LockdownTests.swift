@@ -105,15 +105,14 @@ func lockdownEndUnfreezes() {
     #expect(resolution == ConfigResolution(config: laterNightConfig, frozenConfig: nil))
 }
 
-@Test("A frozen config whose next lockdown starts as this one ends stays frozen")
-func backToBackLockdownStaysFrozen() {
-    // Night 12:00 to 11:00 leaves a one-hour gap, inside the lead.
+@Test("A short gap after the lockdown is free: the frozen config is dropped at the shield fall")
+func shortGapUnfreezes() {
+    // Night 12:00 to 11:00 leaves a one-hour gap, of which the last 30 minutes lock down.
     let shortGapConfig = CurfewConfig(nightStart: TimeOfDay(hour: 12, minute: 0))
     let frozenConfig = FrozenConfig(config: shortGapConfig, until: date(18, 11))
     let resolution = LockdownPolicy.resolveConfig(
         frozenConfig: frozenConfig, inForceConfig: shortGapConfig, diskConfig: .default, now: date(18, 11), calendar: calendar)
-    #expect(resolution == ConfigResolution(
-        config: shortGapConfig, frozenConfig: FrozenConfig(config: shortGapConfig, until: date(19, 11))))
+    #expect(resolution == ConfigResolution(config: .default, frozenConfig: nil))
 }
 
 @Test("A frozen config survives the snapshot file")
@@ -227,4 +226,16 @@ func startupUsesSnapshot() throws {
     #expect(LockdownPolicy.resolveStartupConfig(
         frozenConfigFile: .missing, diskConfig: .default, now: date(17, 19), calendar: calendar)
         == ConfigResolution(config: .default, frozenConfig: frozenConfig))
+}
+
+// MARK: - Lead fits the gap
+
+// Night 12:00 to 11:00 leaves a free hour from 11:00 to 12:00.
+private let oneHourGapConfig = CurfewConfig(nightStart: TimeOfDay(hour: 12, minute: 0))
+
+@Test("A one-hour gap leaves its first 30 minutes free: the lockdown starts 30 minutes before the rise")
+func shortGapShortensLead() {
+    let policy = makeLockdownPolicy(oneHourGapConfig)
+    #expect(policy.getLockdownEnd(now: date(17, 11, 29)) == nil)
+    #expect(policy.getLockdownEnd(now: date(17, 11, 30)) == date(18, 11))
 }

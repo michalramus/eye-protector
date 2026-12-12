@@ -77,6 +77,20 @@ public struct Schedule: Sendable {
         return findNextInstant(after: now, within: Self.searchLimit) { period(at: $0) == .free }
     }
 
+    /// The start of the free stretch that ends at `shieldRise`, or nil when
+    /// that stretch is longer than `searchLength` seconds.
+    public func previousShieldFall(before shieldRise: Date, within searchLength: TimeInterval) -> Date? {
+        var cursor = shieldRise
+        let limit = shieldRise.addingTimeInterval(-searchLength)
+        while let previousMinute = calendar.date(byAdding: .minute, value: -1, to: cursor), previousMinute >= limit {
+            if period(at: previousMinute) != .free {
+                return cursor
+            }
+            cursor = previousMinute
+        }
+        return nil
+    }
+
     /// Eight days, longer than any gap a weekly schedule makes.
     private static let searchLimit: TimeInterval = 8 * 24 * 3600
 

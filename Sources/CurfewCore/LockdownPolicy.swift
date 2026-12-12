@@ -1,10 +1,12 @@
 import Foundation
 
-/// When uninstalling and config changes are locked: from a fixed lead before
-/// the shield rises until the blocked stretch ends.
+/// When uninstalling and config changes are locked: from a lead before the
+/// shield rises until the blocked stretch ends.
 public struct LockdownPolicy: Sendable {
-    /// How long before the shield rises the lockdown starts. Fixed, not config.
-    public static let lead: TimeInterval = 2 * 3600
+    /// The longest lead before the shield rises. Fixed, not config.
+    public static let maxLead: TimeInterval = 2 * 3600
+    /// How much of the free gap before a rise always stays outside the lockdown. Fixed, not config.
+    public static let minFreeTime: TimeInterval = 30 * 60
 
     public let schedule: Schedule
 
@@ -19,8 +21,17 @@ public struct LockdownPolicy: Sendable {
         if schedule.period(at: now) != .free {
             return schedule.nextShieldFall(after: now) ?? .distantFuture
         }
-        guard let shieldRise = schedule.nextShieldRise(after: now, within: Self.lead) else { return nil }
+        guard let shieldRise = schedule.nextShieldRise(after: now, within: Self.maxLead) else { return nil }
+        guard now >= shieldRise.addingTimeInterval(-getLead(before: shieldRise)) else { return nil }
         return schedule.nextShieldFall(after: shieldRise) ?? .distantFuture
+    }
+
+    /// The gap before `shieldRise` less the free time it keeps, between none and `maxLead`.
+    private func getLead(before shieldRise: Date) -> TimeInterval {
+        guard let shieldFall = schedule.previousShieldFall(before: shieldRise, within: Self.maxLead + Self.minFreeTime)
+        else { return Self.maxLead }
+        let gap = shieldRise.timeIntervalSince(shieldFall)
+        return min(max(gap - Self.minFreeTime, 0), Self.maxLead)
     }
 
     /// A lockdown end as "Tue 11:00", or "no end".
