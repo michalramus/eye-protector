@@ -207,8 +207,10 @@ final class CurfewDaemon: Sendable {
             if shouldLogFailure {
                 log.record("unlock not recorded: \(error)")
             }
+            box.hasStateWriteFailed = true
             return false
         }
+        box.hasStateWriteFailed = false
         markPersisted(&box, unlockedState, now: now)
         return true
     }
@@ -266,6 +268,7 @@ final class CurfewDaemon: Sendable {
         let period = policy.schedule.period(at: now)
         let grace = policy.schedule.grace(for: period)
         let journalDirectory = resolveJournalDirectory(box.config)
+        let hasSaveFailed = box.isUnlockSaveFailing || box.hasStateWriteFailed
 
         func makeShieldedStatus(cause: ShieldCause, challenge: String?, delayRemaining: TimeInterval?) -> CurfewStatus {
             CurfewStatus(
@@ -275,7 +278,7 @@ final class CurfewDaemon: Sendable {
                 challenge: challenge,
                 delayRemaining: delayRemaining,
                 unlockDelay: box.config.unlockDelay,
-                hasSaveFailed: box.isUnlockSaveFailing || box.hasStateWriteFailed,
+                hasSaveFailed: hasSaveFailed,
                 grace: grace,
                 unlockCount: box.state.unlockCount,
                 now: now,
@@ -294,6 +297,7 @@ final class CurfewDaemon: Sendable {
                 period: period,
                 warning: true,
                 raisesAt: raisesAt,
+                hasSaveFailed: hasSaveFailed,
                 grace: grace,
                 unlockCount: box.state.unlockCount,
                 now: now,
@@ -304,6 +308,7 @@ final class CurfewDaemon: Sendable {
                 shield: false,
                 period: period,
                 raisesAt: nextRise,
+                hasSaveFailed: hasSaveFailed,
                 grace: grace,
                 unlockCount: box.state.unlockCount,
                 now: now,
