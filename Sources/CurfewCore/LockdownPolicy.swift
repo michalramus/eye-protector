@@ -25,10 +25,6 @@ public struct LockdownPolicy: Sendable {
         return schedule.nextShieldFall(after: shieldRise) ?? .distantFuture
     }
 
-    public func isLockdownActive(now: Date) -> Bool {
-        getLockdownEnd(now: now) != nil
-    }
-
     /// The message `--uninstall` prints while locked.
     public static func makeRefusalText(until lockdownEnd: Date) -> String {
         guard lockdownEnd != .distantFuture else {
