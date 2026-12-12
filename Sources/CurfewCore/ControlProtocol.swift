@@ -48,6 +48,12 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
     /// Seconds of awake time left on the unlock delay, present only while it runs.
     public var delayRemaining: TimeInterval?
 
+    /// Seconds of awake time between a passed challenge and the unlock. Absent from an older daemon.
+    public var unlockDelay: TimeInterval?
+
+    /// The daemon could not write its state file. Absent from an older daemon.
+    public var hasSaveFailed: Bool?
+
     /// What one passed challenge buys right now.
     public var grace: TimeInterval
 
@@ -70,6 +76,8 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         warning: Bool = false,
         raisesAt: Date? = nil,
         delayRemaining: TimeInterval? = nil,
+        unlockDelay: TimeInterval? = nil,
+        hasSaveFailed: Bool? = nil,
         grace: TimeInterval,
         unlockCount: Int,
         now: Date,
@@ -82,6 +90,8 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         self.warning = warning
         self.raisesAt = raisesAt
         self.delayRemaining = delayRemaining
+        self.unlockDelay = unlockDelay
+        self.hasSaveFailed = hasSaveFailed
         self.grace = grace
         self.unlockCount = unlockCount
         self.now = now
@@ -104,10 +114,18 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
     }
 }
 
+/// What a submit did.
+public enum SubmitOutcome: Codable, Equatable, Sendable {
+    case unlocked(until: Date)
+    /// The challenge was right and the unlock delay has begun.
+    case delayStarted(remaining: TimeInterval)
+    case rejected(reason: String)
+}
+
 public enum CurfewResponse: Codable, Equatable, Sendable {
     case status(CurfewStatus)
-    case unlocked(until: Date)
-    case rejected(reason: String)
+    /// The answer to a submit, with the status as it is after it.
+    case submitted(SubmitOutcome, status: CurfewStatus)
 }
 
 /// One JSON object per line, UTF-8, newline-terminated.

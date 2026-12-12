@@ -11,6 +11,8 @@ final class ShieldModel: ObservableObject {
     /// Why the last attempt was turned down, when it was.
     @Published var note: String?
     @Published var challenge: ChallengeModel?
+    /// The unlock countdown line, while a delay runs.
+    @Published var countdown: String?
     /// Nil when the config names no journal folder.
     @Published private(set) var journal: JournalModel?
 
@@ -59,6 +61,13 @@ struct ShieldView: View {
                     model.challenge = nil
                 }
                 .padding(.top, 8)
+            }
+
+            if let countdown = model.countdown {
+                Text(countdown)
+                    .font(.system(size: 28, weight: .light))
+                    .monospacedDigit()
+                    .padding(.top, 8)
             }
 
             if let note = model.note {

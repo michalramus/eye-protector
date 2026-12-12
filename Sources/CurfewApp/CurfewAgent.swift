@@ -92,28 +92,25 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
     }
 
     private func handle(_ response: CurfewResponse?) {
-        shownChallenge = nil
-        shield.model.challenge = nil
-
-        switch response {
-        case .unlocked:
-            shield.model.note = nil
-            shield.dismiss()
-        case .rejected(let reason):
-            shield.model.note = reason
-        default:
+        guard case .submitted(let outcome, let status)? = response else {
+            clearShownChallenge()
             shield.model.note = "The daemon did not answer. Trying again."
+            poll()
+            return
         }
-        poll()
+
+        clearShownChallenge()
+        apply(status)
+        if case .rejected(let reason) = outcome {
+            shield.model.note = reason
+        }
     }
 
     // MARK: - Showing it
 
     private func apply(_ status: CurfewStatus) {
         guard status.shield else {
-            shownChallenge = nil
-            shield.model.challenge = nil
-            shield.model.note = nil
+            clearShownChallenge()
             shield.dismiss()
 
             if status.warning, let raisesAt = status.raisesAt {
@@ -129,9 +126,11 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
             shield.model.setJournalDirectory(status.journalDirectory)
         }
         shield.model.headline = Self.headline(for: status)
-        shield.model.detail = Self.detail(for: status)
+        shield.model.detail = status.detail
 
-        if let text = status.challenge {
+        switch status.displayMode {
+        case .challenge(let text):
+            shield.model.countdown = nil
             if shownChallenge != text || shield.model.challenge == nil {
                 shownChallenge = text
                 shield.model.challenge = ChallengeModel(
@@ -141,13 +140,23 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
                     self?.submit(text)
                 }
             }
-        } else {
-            shownChallenge = nil
-            shield.model.challenge = nil
+        case .countdown(let text):
+            clearShownChallenge()
+            shield.model.countdown = text
+        case .blocked, .clear:
+            clearShownChallenge()
         }
 
         shield.hideWarning()
         shield.present()
+    }
+
+    /// Empties the challenge, countdown and note, and forgets which challenge was shown.
+    private func clearShownChallenge() {
+        shownChallenge = nil
+        shield.model.challenge = nil
+        shield.model.countdown = nil
+        shield.model.note = nil
     }
 
     private static func headline(for status: CurfewStatus) -> String {
@@ -157,20 +166,6 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
         case .clockRolledBack: "Clock moved back"
         case .daemonUnreachable: "Curfew unavailable"
         case nil: "Curfew"
-        }
-    }
-
-    private static func detail(for status: CurfewStatus) -> String {
-        switch status.cause {
-        case .daemonUnreachable:
-            "The curfew daemon is not answering, so there is nothing to type. "
-                + "It is restarted automatically; this screen lifts when it is back."
-        case .clockRolledBack:
-            "The system clock went backwards. The shield stays up until real time "
-                + "catches up with where the clock used to be."
-        default:
-            "Typing the string below buys \(Int(status.grace / 60)) minutes. "
-                + "Bought so far: \(status.unlockCount)."
         }
     }
 }

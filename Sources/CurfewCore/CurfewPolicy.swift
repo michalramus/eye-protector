@@ -57,6 +57,12 @@ public struct PendingDelay: Equatable, Sendable {
     public var periodEndsAt: Date?
 }
 
+/// What a submit did to the state, and what the agent is told about it.
+public struct SubmitResult: Equatable, Sendable {
+    public var state: CurfewState
+    public var outcome: SubmitOutcome
+}
+
 public enum ShieldReason: Equatable, Sendable {
     case schedule(CurfewPeriod)
     /// The system clock went backwards. Treated as a blocked period in its own
@@ -174,6 +180,53 @@ public struct CurfewPolicy: Sendable {
             periodEndsAt: schedule.nextShieldFall(after: now)
         )
         return delayedState
+    }
+
+    /// Judges a typed string against the challenge on the shield.
+    public func submit(
+        _ text: String,
+        challenge: String?,
+        state: CurfewState,
+        now: Date,
+        awakeUptime: TimeInterval
+    ) -> SubmitResult {
+        func reject(_ reason: String) -> SubmitResult {
+            SubmitResult(state: state, outcome: .rejected(reason: reason))
+        }
+
+        switch decide(state, now: now, awakeUptime: awakeUptime) {
+        case .clear, .warning:
+            return reject("The shield is not up.")
+        case .delaying:
+            return reject("An unlock is already counting down.")
+        case .shielded(.clockRolledBack):
+            return reject(
+                "The system clock was moved backwards. "
+                    + "The shield lifts once real time passes \(Self.formatShortTime(state.lastSeen))."
+            )
+        case .shielded:
+            break
+        }
+
+        guard let challenge, challenge == text else {
+            return reject("That is not the string on the screen.")
+        }
+
+        let requestedState = requestUnlock(state, now: now, awakeUptime: awakeUptime)
+        if requestedState.pendingDelay != nil {
+            return SubmitResult(state: requestedState, outcome: .delayStarted(remaining: config.unlockDelay))
+        }
+        guard requestedState.unlockCount > state.unlockCount, let unlockedUntilDate = requestedState.unlockedUntil else {
+            return reject("The unlock could not be started.")
+        }
+        return SubmitResult(state: requestedState, outcome: .unlocked(until: unlockedUntilDate))
+    }
+
+    /// A date as "Tue 22:00", for messages and the event log.
+    public static func formatShortTime(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "EEE HH:mm"
+        return formatter.string(from: date)
     }
 
     /// The state with a grace running from now.
