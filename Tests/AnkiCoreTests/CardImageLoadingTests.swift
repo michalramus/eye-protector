@@ -49,3 +49,12 @@ func fetchesEachImageOnce() async {
     #expect(transport.requestBodies.count == 1)
     #expect(inlinedCard.answer.contains("data:image/png"))
 }
+
+@Test("No more media requests once the byte cap is used up")
+func stopsFetchingAtCap() async {
+    let card = AnkiCard(
+        cardId: 1, question: #"<img src="a.png"><img src="b.png"><img src="c.png">"#, answer: "", css: "", deckName: "D")
+    let transport = FakeTransport(replies: [makeMediaReply("abc"), makeMediaReply("def"), makeMediaReply("ghi")])
+    _ = await inlineCardImages(card, client: AnkiConnectClient(transport: transport), maxTotalBytes: 3)
+    #expect(transport.requestBodies.count == 1)
+}

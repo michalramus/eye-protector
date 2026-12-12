@@ -36,6 +36,7 @@ public func inlineCardImages(
     var imageData: [String: Data] = [:]
     var totalBytes = 0
     for filename in findLocalImageFilenames(in: card.question + "\n" + card.answer) {
+        if totalBytes >= maxTotalBytes { break }
         guard makeImageMimeType(forFilename: filename) != nil else { continue }
         guard let fileData = try? await client.retrieveMediaFile(filename: filename) else { continue }
         guard totalBytes + fileData.count <= maxTotalBytes else { continue }
