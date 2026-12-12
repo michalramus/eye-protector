@@ -1,17 +1,19 @@
 import Foundation
 
-/// Loads up to `count` due cards, or nothing on any failure, timeout or cancellation.
+/// Loads up to `count` randomly picked due cards, or nothing on any failure, timeout or cancellation.
 /// Returns at the timeout even if the transport ignores cancellation.
 public func loadFlashcards(
     client: AnkiConnectClient,
     deck: String,
     count: Int,
-    timeout: Duration = AnkiConnectClient.loadTimeout
+    timeout: Duration = AnkiConnectClient.loadTimeout,
+    generator: some RandomNumberGenerator & Sendable = SystemRandomNumberGenerator()
 ) async -> [AnkiCard] {
     let race = FirstResultRace()
     let loadTask = Task {
         let dueCardIds = (try? await client.findCards(deck: deck)) ?? []
-        let reviewCardIds = Array(dueCardIds.prefix(max(0, count)))
+        var cardPicker = generator
+        let reviewCardIds = Array(dueCardIds.shuffled(using: &cardPicker).prefix(max(0, count)))
         guard !reviewCardIds.isEmpty else { return [AnkiCard]() }
         return (try? await client.fetchCardsInfo(cardIds: reviewCardIds)) ?? []
     }

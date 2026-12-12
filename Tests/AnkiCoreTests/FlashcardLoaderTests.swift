@@ -10,7 +10,7 @@ private func makeCardsInfoReply(count: Int) -> Result<Data, Error> {
     return makeReply(#"{"result":[\#(cards.joined(separator: ","))],"error":null}"#)
 }
 
-@Test("Loader returns the first N due cards")
+@Test("Loader returns N of the due cards")
 func loaderReturnsLimitedCards() async {
     let transport = FakeTransport(replies: [
         makeReply(#"{"result":[1,2,3],"error":null}"#),
@@ -18,9 +18,11 @@ func loaderReturnsLimitedCards() async {
     ])
     let cards = await loadFlashcards(client: AnkiConnectClient(transport: transport), deck: "D", count: 2)
 
-    #expect(cards.map(\.cardId) == [1, 2])
+    #expect(cards.count == 2)
     let infoParams = parseJSON(transport.requestBodies[1])["params"] as? [String: Any]
-    #expect(infoParams?["cards"] as? [Int] == [1, 2])
+    let requestedCardIds = infoParams?["cards"] as? [Int] ?? []
+    #expect(requestedCardIds.count == 2)
+    #expect(Set(requestedCardIds).isSubset(of: [1, 2, 3]))
 }
 
 @Test("Loader returns nothing when no cards are due")
@@ -102,4 +104,32 @@ func loaderHonoursCallerCancellation() async {
     let cards = await loading.value
     #expect(cards.isEmpty)
     #expect(ContinuousClock.now - started < .seconds(2))
+}
+
+private struct SeededGenerator: RandomNumberGenerator, Sendable {
+    var state: UInt64
+
+    mutating func next() -> UInt64 {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        return state
+    }
+}
+
+@Test("Loader picks random due cards, not always the first ones")
+func loaderPicksRandomCards() async {
+    let dueCardIds = Array(1...30)
+    var expectedGenerator = SeededGenerator(state: 42)
+    let expectedCardIds = Array(dueCardIds.shuffled(using: &expectedGenerator).prefix(2))
+    let transport = FakeTransport(replies: [
+        makeReply(#"{"result":\#(dueCardIds),"error":null}"#),
+        makeCardsInfoReply(count: 2),
+    ])
+
+    _ = await loadFlashcards(
+        client: AnkiConnectClient(transport: transport), deck: "D", count: 2,
+        generator: SeededGenerator(state: 42))
+
+    let infoParams = parseJSON(transport.requestBodies[1])["params"] as? [String: Any]
+    #expect(infoParams?["cards"] as? [Int] == expectedCardIds)
+    #expect(expectedCardIds != [1, 2])
 }
