@@ -45,8 +45,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
     /// the start of the next blocked period.
     public var raisesAt: Date?
 
-    /// Seconds of awake time left on the unlock delay. Present only while the
-    /// delay runs; the shield is up and there is no challenge to type.
+    /// Seconds of awake time left on the unlock delay, present only while it runs.
     public var delayRemaining: TimeInterval?
 
     /// What one passed challenge buys right now.
