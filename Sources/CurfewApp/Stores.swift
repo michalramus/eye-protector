@@ -28,18 +28,14 @@ struct StateStore: Sendable {
 /// The config file, owned by root and edited with `sudo` on purpose.
 ///
 /// A config that fails to parse falls back to the default curfew rather than
-/// to no curfew: a stray comma must not be a night off.
+/// to no curfew: a stray comma must not be a night off. A config with no free
+/// time is rejected.
 struct ConfigStore: Sendable {
     let path: String
 
-    func load() -> CurfewConfig {
-        guard
-            let data = FileManager.default.contents(atPath: path),
-            let config = try? CurfewCoding.decoder.decode(CurfewConfig.self, from: data)
-        else {
-            return .default
-        }
-        return config
+    /// The config to use, checked for free time. A file with none is rejected and `previousConfig` stays.
+    func loadAccepted(keeping previousConfig: CurfewConfig, now: Date) -> DiskConfigAcceptance {
+        LockdownPolicy.resolveDiskConfig(read(), keeping: previousConfig, now: now)
     }
 
     func read() -> StoredFile {
@@ -59,6 +55,21 @@ struct ConfigStore: Sendable {
             [.posixPermissions: 0o644],
             ofItemAtPath: path
         )
+    }
+}
+
+/// Remembers which rejected config file was already logged, so a restart does not log it again.
+struct RejectedConfigMarker: Sendable {
+    let path: String
+
+    /// True the first time this modification time is seen; records it.
+    func isNew(modifiedAt: Date?) -> Bool {
+        let stamp = modifiedAt.map { String($0.timeIntervalSince1970) } ?? "none"
+        if let data = FileManager.default.contents(atPath: path), String(decoding: data, as: UTF8.self) == stamp {
+            return false
+        }
+        try? Data(stamp.utf8).write(to: URL(fileURLWithPath: path), options: [.atomic])
+        return true
     }
 }
 

@@ -204,6 +204,15 @@ Set it back afterwards.
       Pass: `--status` shows `lockdown: until <night end>`, `events.log` shows
       `config frozen until`, and `sudo curfew --uninstall` prints
       `Uninstall is locked until …`, exits non-zero and leaves both jobs loaded
+- [ ] Lead fits a short gap: set `nightEnd` 1 h from `nightStart` ahead
+      (a one-hour free gap), start 40 min before the rise. Pass: `--status`
+      shows no lockdown during the first 30 min of the gap and
+      `lockdown: until <night end>` for the last 30; `--uninstall` is allowed
+      in the first 30 min and refused after
+- [ ] Config with no free time is rejected: set `weekendDays` to
+      `[1,2,3,4,5,6,7]`. Pass: `events.log` shows `config rejected (no free
+      time)` once, the old schedule still applies, and `sudo curfew
+      --install` prints an `Install refused` message and exits non-zero
 - [ ] Lockdown ignores config edits: during it, move `nightStart` later.
       Pass: `events.log` shows `config change ignored (lockdown)` once,
       `--status` still shows the lockdown, the shield rises at the old time

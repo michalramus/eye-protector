@@ -105,15 +105,13 @@ func lockdownEndUnfreezes() {
     #expect(resolution == ConfigResolution(config: laterNightConfig, frozenConfig: nil))
 }
 
-@Test("A frozen config whose next lockdown starts as this one ends stays frozen")
-func backToBackLockdownStaysFrozen() {
-    // Night 12:00 to 11:00 leaves a one-hour gap, inside the lead.
+@Test("A short gap after the lockdown is free: the frozen config is dropped at the shield fall")
+func shortGapUnfreezes() {
     let shortGapConfig = CurfewConfig(nightStart: TimeOfDay(hour: 12, minute: 0))
     let frozenConfig = FrozenConfig(config: shortGapConfig, until: date(18, 11))
     let resolution = LockdownPolicy.resolveConfig(
         frozenConfig: frozenConfig, inForceConfig: shortGapConfig, diskConfig: .default, now: date(18, 11), calendar: calendar)
-    #expect(resolution == ConfigResolution(
-        config: shortGapConfig, frozenConfig: FrozenConfig(config: shortGapConfig, until: date(19, 11))))
+    #expect(resolution == ConfigResolution(config: .default, frozenConfig: nil))
 }
 
 @Test("A frozen config survives the snapshot file")
@@ -227,4 +225,142 @@ func startupUsesSnapshot() throws {
     #expect(LockdownPolicy.resolveStartupConfig(
         frozenConfigFile: .missing, diskConfig: .default, now: date(17, 19), calendar: calendar)
         == ConfigResolution(config: .default, frozenConfig: frozenConfig))
+}
+
+// MARK: - Lead fits the gap
+
+private let oneHourGapConfig = CurfewConfig(nightStart: TimeOfDay(hour: 12, minute: 0))
+
+@Test("A one-hour gap leaves its first 30 minutes free: the lockdown starts 30 minutes before the rise")
+func shortGapShortensLead() {
+    let policy = makeLockdownPolicy(oneHourGapConfig)
+    #expect(policy.getLockdownEnd(now: date(17, 11, 29)) == nil)
+    #expect(policy.getLockdownEnd(now: date(17, 11, 30)) == date(18, 11))
+}
+
+@Test("A gap under 30 minutes is entirely free")
+func tinyGapIsFree() {
+    let policy = makeLockdownPolicy(CurfewConfig(nightStart: TimeOfDay(hour: 11, minute: 20)))
+    #expect(policy.getLockdownEnd(now: date(17, 11, 0)) == nil)
+    #expect(policy.getLockdownEnd(now: date(17, 11, 19)) == nil)
+    #expect(policy.getLockdownEnd(now: date(17, 11, 20)) == date(18, 11))
+}
+
+@Test("A gap of 3 hours or of 2 hours 30 gets the full two-hour lead")
+func longGapKeepsFullLead() {
+    let threeHours = makeLockdownPolicy(CurfewConfig(nightStart: TimeOfDay(hour: 14, minute: 0)))
+    #expect(threeHours.getLockdownEnd(now: date(17, 11, 59)) == nil)
+    #expect(threeHours.getLockdownEnd(now: date(17, 12, 0)) == date(18, 11))
+    let twoHalf = makeLockdownPolicy(CurfewConfig(nightStart: TimeOfDay(hour: 13, minute: 30)))
+    #expect(twoHalf.getLockdownEnd(now: date(17, 11, 29)) == nil)
+    #expect(twoHalf.getLockdownEnd(now: date(17, 11, 30)) == date(18, 11))
+}
+
+@Test("In a one-hour gap uninstall is allowed for the first 30 minutes and refused after")
+func uninstallInShortGap() {
+    let configFile = makeConfigFile(oneHourGapConfig)
+    #expect(LockdownPolicy.decideUninstall(
+        frozenConfigFile: .missing, configFile: configFile, now: date(17, 11, 29), calendar: calendar) == .allowed)
+    #expect(LockdownPolicy.decideUninstall(
+        frozenConfigFile: .missing, configFile: configFile, now: date(17, 11, 30), calendar: calendar)
+        == .locked(until: date(18, 11)))
+}
+
+// MARK: - Config validation
+
+@Test("A config with some free time has free time")
+func hasFreeTimeDefault() {
+    #expect(LockdownPolicy.hasFreeTime(.default, now: date(17, 12), calendar: calendar))
+    #expect(LockdownPolicy.hasFreeTime(.default, now: date(17, 18), calendar: calendar))
+    #expect(LockdownPolicy.hasFreeTime(.default, now: date(21, 12), calendar: calendar))
+}
+
+@Test("A config that blocks every day end to end has no free time")
+func hasNoFreeTimeWhenAllBlocked() {
+    let allDays = CurfewConfig(weekendDays: Set(1...7))
+    #expect(!LockdownPolicy.hasFreeTime(allDays, now: date(17, 12), calendar: calendar))
+    let fullNight = CurfewConfig(nightStart: TimeOfDay(hour: 0, minute: 0), nightEnd: TimeOfDay(hour: 23, minute: 59), weekendDays: [1, 7])
+    #expect(LockdownPolicy.hasFreeTime(fullNight, now: date(17, 12), calendar: calendar))
+}
+
+private let allBlockedConfig = CurfewConfig(weekendDays: Set(1...7))
+
+@Test("A config file is accepted when missing or valid with free time")
+func acceptsConfigFile() {
+    #expect(LockdownPolicy.acceptConfigFile(.missing, now: date(17, 12), calendar: calendar) == .accepted(.default))
+    #expect(LockdownPolicy.acceptConfigFile(makeConfigFile(laterNightConfig), now: date(17, 12), calendar: calendar)
+        == .accepted(laterNightConfig))
+}
+
+@Test("A config file with no free time is rejected")
+func rejectsAllBlockedConfigFile() {
+    #expect(LockdownPolicy.acceptConfigFile(makeConfigFile(allBlockedConfig), now: date(17, 12), calendar: calendar)
+        == .rejectedNoFreeTime)
+}
+
+@Test("An unreadable or corrupt config file is unusable")
+func corruptConfigFileIsUnusable() {
+    for file in [StoredFile.unreadable, .contents(Data("{not json".utf8))] {
+        #expect(LockdownPolicy.acceptConfigFile(file, now: date(17, 12), calendar: calendar) == .unusable)
+    }
+}
+
+@Test("The disk config keeps the previous one when the file has no free time")
+func diskConfigKeepsPreviousWhenRejected() {
+    let diskAcceptance = LockdownPolicy.resolveDiskConfig(
+        makeConfigFile(allBlockedConfig), keeping: laterNightConfig, now: date(17, 12), calendar: calendar)
+    #expect(diskAcceptance == DiskConfigAcceptance(config: laterNightConfig, isRejected: true))
+}
+
+@Test("The disk config takes a valid file, and the default for a corrupt one")
+func diskConfigTakesFileOrDefault() {
+    #expect(LockdownPolicy.resolveDiskConfig(
+        makeConfigFile(laterNightConfig), keeping: .default, now: date(17, 12), calendar: calendar)
+        == DiskConfigAcceptance(config: laterNightConfig, isRejected: false))
+    #expect(LockdownPolicy.resolveDiskConfig(
+        .contents(Data("{not json".utf8)), keeping: laterNightConfig, now: date(17, 12), calendar: calendar)
+        == DiskConfigAcceptance(config: .default, isRejected: false))
+}
+
+@Test("A config with no free time refuses uninstall, whatever the daemon had before")
+func uninstallRefusesRejectedConfig() {
+    #expect(LockdownPolicy.decideUninstall(
+        frozenConfigFile: .missing, configFile: makeConfigFile(allBlockedConfig), now: date(17, 12),
+        calendar: calendar) == .configRejected)
+}
+
+// MARK: - Snapshot with no end
+
+private let unendingSnapshot = FrozenConfig(config: allBlockedConfig, until: .distantFuture)
+
+@Test("A snapshot that never ends is dropped at startup")
+func startupDropsUnendingSnapshot() throws {
+    let snapshotFile = StoredFile.contents(try CurfewCoding.encoder.encode(unendingSnapshot))
+    #expect(LockdownPolicy.resolveStartupConfig(
+        frozenConfigFile: snapshotFile, diskConfig: .default, now: date(17, 12), calendar: calendar)
+        == ConfigResolution(config: .default, frozenConfig: nil))
+}
+
+@Test("A snapshot that never ends is dropped while the daemon runs")
+func resolveDropsUnendingSnapshot() {
+    #expect(LockdownPolicy.resolveConfig(
+        frozenConfig: unendingSnapshot, inForceConfig: allBlockedConfig, diskConfig: .default, now: date(17, 12),
+        calendar: calendar) == ConfigResolution(config: .default, frozenConfig: nil))
+}
+
+@Test("A snapshot that never ends does not lock uninstall")
+func uninstallDropsUnendingSnapshot() throws {
+    let snapshotFile = StoredFile.contents(try CurfewCoding.encoder.encode(unendingSnapshot))
+    #expect(LockdownPolicy.decideUninstall(
+        frozenConfigFile: snapshotFile, configFile: makeConfigFile(.default), now: date(17, 12), calendar: calendar)
+        == .allowed)
+}
+
+@Test("Only a snapshot file that never ends counts as unending")
+func detectsUnendingSnapshotFile() throws {
+    #expect(LockdownPolicy.isUnendingSnapshot(.contents(try CurfewCoding.encoder.encode(unendingSnapshot))))
+    #expect(!LockdownPolicy.isUnendingSnapshot(
+        .contents(try CurfewCoding.encoder.encode(FrozenConfig(config: .default, until: date(18, 11))))))
+    #expect(!LockdownPolicy.isUnendingSnapshot(.missing))
+    #expect(!LockdownPolicy.isUnendingSnapshot(.contents(Data("{not json".utf8))))
 }

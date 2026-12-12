@@ -14,6 +14,9 @@ struct Installer: Sendable {
         case missingBinary(String)
         case locked(until: Date)
         case lockdownUndecidable
+        case noFreeTime
+        case uninstallConfigRejected
+        case configUnusable
 
         var description: String {
             switch self {
@@ -23,6 +26,13 @@ struct Installer: Sendable {
                 "no binary at \(path)"
             case .locked(let lockdownEnd):
                 LockdownPolicy.makeRefusalText(until: lockdownEnd)
+            case .uninstallConfigRejected:
+                "config.json has no free time; fix it to uninstall."
+            case .configUnusable:
+                "config.json cannot be read or does not parse. Fix it and run --install again."
+            case .noFreeTime:
+                "config.json blocks every day end to end, so the curfew could never be uninstalled. "
+                    + "Leave some free time and run --install again. Install refused."
             case .lockdownUndecidable:
                 "cannot tell whether the lockdown is running: the daemon does not answer "
                     + "and the config or its frozen copy cannot be read. Uninstall refused."
@@ -43,7 +53,18 @@ struct Installer: Sendable {
             withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o755, .ownerAccountID: 0, .groupOwnerAccountID: 0]
         )
-        try ConfigStore(path: paths.config).writeIfMissing(.default)
+        let configStore = ConfigStore(path: paths.config)
+        try configStore.writeIfMissing(.default)
+        switch LockdownPolicy.acceptConfigFile(configStore.read(), now: Date()) {
+        case .accepted: break
+        case .rejectedNoFreeTime: throw Failure.noFreeTime
+        case .unusable: throw Failure.configUnusable
+        }
+        // A snapshot with no end would lock the machine for good.
+        let frozenConfigStore = FrozenConfigStore(path: paths.frozenConfig)
+        if LockdownPolicy.isUnendingSnapshot(frozenConfigStore.read()) {
+            try frozenConfigStore.remove()
+        }
 
         try write(daemonPlist(binary: binary), to: paths.daemonPlist)
         try write(agentPlist(binary: binary), to: paths.agentPlist)
@@ -71,6 +92,8 @@ struct Installer: Sendable {
             throw Failure.locked(until: lockdownEnd)
         case .undecidable:
             throw Failure.lockdownUndecidable
+        case .configRejected:
+            throw Failure.uninstallConfigRejected
         }
 
         if let uid = AgentSupervisor.consoleUID() {

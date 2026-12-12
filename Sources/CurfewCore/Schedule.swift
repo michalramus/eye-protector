@@ -77,6 +77,19 @@ public struct Schedule: Sendable {
         return findNextInstant(after: now, within: Self.searchLimit) { period(at: $0) == .free }
     }
 
+    /// Whether every minute from `duration` seconds before `now` up to `now` is free.
+    public func isFreeThroughout(lastSeconds duration: TimeInterval, before now: Date) -> Bool {
+        var searchCursor = now
+        let searchLimitDate = now.addingTimeInterval(-duration)
+        while let previousMinute = calendar.date(byAdding: .minute, value: -1, to: searchCursor),
+            previousMinute >= searchLimitDate
+        {
+            if period(at: previousMinute) != .free { return false }
+            searchCursor = previousMinute
+        }
+        return period(at: searchLimitDate) == .free
+    }
+
     /// Eight days, longer than any gap a weekly schedule makes.
     private static let searchLimit: TimeInterval = 8 * 24 * 3600
 

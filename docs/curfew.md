@@ -108,12 +108,16 @@ unlocks.
 
 ## Lockdown
 
-From 2 hours before the shield rises (night or weekend start) until the
+From up to 2 hours before the shield rises (night or weekend start) until the
 blocked stretch ends, Curfew is in lockdown. It covers the whole blocked
 period, graces and unlock delays included: an unlock does not end it. Friday
 night runs into the weekend, so a Friday lockdown lasts until Monday's shield
-fall. The 2 hours are fixed in the code, not a config field, so they cannot be
-shortened from the config file.
+fall. The lead fits the free gap before the rise: gap minus 30 minutes, at
+least 0 and at most 2 hours. A gap of 2 h 30 or more gets the full 2 hours, a
+1 hour gap locks down for its last 30 minutes, and a gap under 30 minutes is
+free throughout. So the first 30 minutes of every free gap always allow
+uninstalling. Both numbers are fixed in the code, not config fields, so they
+cannot be shortened from the config file.
 
 During a lockdown:
 
@@ -134,10 +138,15 @@ During a lockdown:
   lockdown, and writes a fresh copy. Outside any lockdown it deletes the bad
   file. A failed write shows as a problem in `--status` and is retried every
   second.
-- If the next lockdown begins as this one ends (less than 2 hours between
-  blocked periods), the frozen config stays in force. A schedule with no free
-  time at all, or a gap under 2 hours every day, never leaves lockdown; only
-  the ways out below undo that.
+- A config that blocks every day end to end (no free time at all) is
+  rejected. The daemon keeps the previous config and logs `config rejected (no
+  free time)` once per file change, also across restarts (the file's
+  modification time is kept in `rejected-config`). At startup, with no usable
+  frozen copy, it uses the default config instead. `--install` refuses such a
+  file, or one that cannot be read or parsed. `--uninstall` with the daemon
+  down refuses too: `config.json has no free time; fix it to uninstall.` A
+  frozen copy that never ends (from an older version) is dropped by the daemon
+  and removed by `--install`.
 - `--status` prints `lockdown: until <date>`.
 - The event log has `config frozen until …`, `config change ignored
   (lockdown)` (once per change) and `config unfrozen`.

@@ -1,10 +1,12 @@
 import Foundation
 
-/// When uninstalling and config changes are locked: from a fixed lead before
-/// the shield rises until the blocked stretch ends.
+/// When uninstalling and config changes are locked: from a lead before the
+/// shield rises until the blocked stretch ends.
 public struct LockdownPolicy: Sendable {
-    /// How long before the shield rises the lockdown starts. Fixed, not config.
-    public static let lead: TimeInterval = 2 * 3600
+    /// The longest lead before the shield rises. Fixed, not config.
+    public static let maxLead: TimeInterval = 2 * 3600
+    /// How much of the free gap before a rise always stays outside the lockdown. Fixed, not config.
+    public static let minFreeTime: TimeInterval = 30 * 60
 
     public let schedule: Schedule
 
@@ -19,7 +21,9 @@ public struct LockdownPolicy: Sendable {
         if schedule.period(at: now) != .free {
             return schedule.nextShieldFall(after: now) ?? .distantFuture
         }
-        guard let shieldRise = schedule.nextShieldRise(after: now, within: Self.lead) else { return nil }
+        guard let shieldRise = schedule.nextShieldRise(after: now, within: Self.maxLead) else { return nil }
+        // The first minutes of the free gap stay outside the lockdown.
+        guard schedule.isFreeThroughout(lastSeconds: Self.minFreeTime, before: now) else { return nil }
         return schedule.nextShieldFall(after: shieldRise) ?? .distantFuture
     }
 
@@ -34,6 +38,77 @@ public struct LockdownPolicy: Sendable {
             return "Uninstall is locked: the blocked period has no end."
         }
         return "Uninstall is locked until \(formatLockdownEnd(lockdownEnd))."
+    }
+}
+
+extension LockdownPolicy {
+    /// Whether the config leaves any free time, so a lockdown can end.
+    public static func hasFreeTime(_ config: CurfewConfig, now: Date, calendar: Calendar = .current) -> Bool {
+        let schedule = Schedule(config: config, calendar: calendar)
+        return schedule.period(at: now) == .free || schedule.nextShieldFall(after: now) != nil
+    }
+}
+
+/// The disk config to use, and whether the loaded one was turned down.
+public struct DiskConfigAcceptance: Equatable, Sendable {
+    public var config: CurfewConfig
+    public var isRejected: Bool
+}
+
+/// What a config file amounts to.
+public enum ConfigFileAcceptance: Equatable, Sendable {
+    /// A valid config with free time; a missing file is the default.
+    case accepted(CurfewConfig)
+    case rejectedNoFreeTime
+    /// The file cannot be read or decoded.
+    case unusable
+}
+
+extension LockdownPolicy {
+    /// Judges a config file: the one place a config is checked for free time.
+    public static func acceptConfigFile(
+        _ configFile: StoredFile,
+        now: Date,
+        calendar: Calendar = .current
+    ) -> ConfigFileAcceptance {
+        let config: CurfewConfig
+        switch configFile {
+        case .missing:
+            return .accepted(.default)
+        case .unreadable:
+            return .unusable
+        case .contents(let configData):
+            guard let decodedConfig = try? CurfewCoding.decoder.decode(CurfewConfig.self, from: configData) else {
+                return .unusable
+            }
+            config = decodedConfig
+        }
+        return hasFreeTime(config, now: now, calendar: calendar) ? .accepted(config) : .rejectedNoFreeTime
+    }
+
+    /// The disk config to use: the file's, the previous one when the file has no free time,
+    /// or the default when the file is unusable.
+    public static func resolveDiskConfig(
+        _ configFile: StoredFile,
+        keeping previousConfig: CurfewConfig,
+        now: Date,
+        calendar: Calendar = .current
+    ) -> DiskConfigAcceptance {
+        switch acceptConfigFile(configFile, now: now, calendar: calendar) {
+        case .accepted(let config): DiskConfigAcceptance(config: config, isRejected: false)
+        case .rejectedNoFreeTime: DiskConfigAcceptance(config: previousConfig, isRejected: true)
+        case .unusable: DiskConfigAcceptance(config: .default, isRejected: false)
+        }
+    }
+}
+
+extension LockdownPolicy {
+    /// Whether a snapshot file holds a lockdown that never ends.
+    public static func isUnendingSnapshot(_ frozenConfigFile: StoredFile) -> Bool {
+        guard case .contents(let snapshotData) = frozenConfigFile,
+            let frozenConfig = try? CurfewCoding.decoder.decode(FrozenConfig.self, from: snapshotData)
+        else { return false }
+        return frozenConfig.until == .distantFuture
     }
 }
 
@@ -64,12 +139,19 @@ extension LockdownPolicy {
         now: Date,
         calendar: Calendar = .current
     ) -> ConfigResolution {
-        if let frozenConfig, now < frozenConfig.until {
-            return ConfigResolution(config: frozenConfig.config, frozenConfig: frozenConfig)
+        let endingFrozenConfig = discardUnending(frozenConfig)
+        if let endingFrozenConfig, now < endingFrozenConfig.until {
+            return ConfigResolution(config: endingFrozenConfig.config, frozenConfig: endingFrozenConfig)
         }
-        return freeze(frozenConfig?.config ?? inForceConfig, now: now, calendar: calendar)
+        let baseConfig = endingFrozenConfig?.config ?? (frozenConfig == nil ? inForceConfig : diskConfig)
+        return freeze(baseConfig, now: now, calendar: calendar)
             ?? freeze(diskConfig, now: now, calendar: calendar)
             ?? ConfigResolution(config: diskConfig, frozenConfig: nil)
+    }
+
+    /// A snapshot with no end is dropped: it comes from a config that blocks every day.
+    private static func discardUnending(_ frozenConfig: FrozenConfig?) -> FrozenConfig? {
+        frozenConfig?.until == .distantFuture ? nil : frozenConfig
     }
 
     /// The config frozen until its lockdown ends, or nil when it has no lockdown at `now`.
@@ -92,11 +174,13 @@ public enum UninstallDecision: Equatable, Sendable {
     case locked(until: Date)
     /// The files could not be read, so uninstall is refused.
     case undecidable
+    /// The config file has no free time, so the daemon's own config is unknown.
+    case configRejected
 }
 
 extension LockdownPolicy {
     /// Whether uninstall may go ahead, judged from the files alone.
-    /// A missing config is the default; a file that cannot be read or decoded refuses.
+    /// A missing config is the default; a file with no free time, or one that cannot be read or decoded, refuses.
     public static func decideUninstall(
         frozenConfigFile: StoredFile,
         configFile: StoredFile,
@@ -113,19 +197,13 @@ extension LockdownPolicy {
             guard let decodedConfig = try? CurfewCoding.decoder.decode(FrozenConfig.self, from: snapshotData) else {
                 return .undecidable
             }
-            frozenConfig = decodedConfig
+            frozenConfig = discardUnending(decodedConfig)
         }
         let diskConfig: CurfewConfig
-        switch configFile {
-        case .missing:
-            diskConfig = .default
-        case .unreadable:
-            return .undecidable
-        case .contents(let configData):
-            guard let decodedConfig = try? CurfewCoding.decoder.decode(CurfewConfig.self, from: configData) else {
-                return .undecidable
-            }
-            diskConfig = decodedConfig
+        switch acceptConfigFile(configFile, now: now, calendar: calendar) {
+        case .accepted(let config): diskConfig = config
+        case .rejectedNoFreeTime: return .configRejected
+        case .unusable: return .undecidable
         }
         let resolution = resolveConfig(
             frozenConfig: frozenConfig, inForceConfig: frozenConfig?.config ?? diskConfig, diskConfig: diskConfig,
@@ -153,7 +231,7 @@ extension LockdownPolicy {
             guard let decodedConfig = try? CurfewCoding.decoder.decode(FrozenConfig.self, from: snapshotData) else {
                 return resolveUnreadableSnapshot(diskConfig: diskConfig, now: now, calendar: calendar)
             }
-            frozenConfig = decodedConfig
+            frozenConfig = discardUnending(decodedConfig)
         }
         return resolveConfig(
             frozenConfig: frozenConfig, inForceConfig: frozenConfig?.config ?? diskConfig, diskConfig: diskConfig,
