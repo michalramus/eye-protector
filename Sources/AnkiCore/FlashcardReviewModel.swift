@@ -57,6 +57,7 @@ public final class FlashcardReviewModel {
 
     /// Leaves the review without starting a session; only grades already given are submitted.
     public func abandon() {
+        guard phase != .idle else { return }
         loadTask?.cancel()
         loadTask = nil
         let givenAnswers = session?.answers ?? []
