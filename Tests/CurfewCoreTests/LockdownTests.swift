@@ -144,3 +144,18 @@ func uninstallUsesFrozenSnapshot() throws {
         now: date(17, 19), calendar: calendar)
     #expect(decision == .locked(until: date(18, 11)))
 }
+
+@Test("A missing, unreadable or corrupt file refuses uninstall")
+func uninstallFailsClosed() {
+    let corruptFile = StoredFile.contents(Data("{not json".utf8))
+    let validFile = makeConfigFile(.default)
+    let noon = date(17, 12)
+    for configFile in [StoredFile.missing, .unreadable, corruptFile] {
+        #expect(LockdownPolicy.decideUninstall(
+            frozenConfigFile: .missing, configFile: configFile, now: noon, calendar: calendar) == .undecidable)
+    }
+    for frozenConfigFile in [StoredFile.unreadable, corruptFile] {
+        #expect(LockdownPolicy.decideUninstall(
+            frozenConfigFile: frozenConfigFile, configFile: validFile, now: noon, calendar: calendar) == .undecidable)
+    }
+}
