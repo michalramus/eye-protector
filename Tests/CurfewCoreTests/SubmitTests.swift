@@ -42,3 +42,31 @@ func submitDuringDelayRejected() {
     #expect(result.state == delayedState)
     #expect(result.state.pendingDelay == delayedState.pendingDelay)
 }
+
+@Test("A submit in a free period is rejected")
+func submitWhenFreeRejected() {
+    let free = calendar.date(from: DateComponents(year: 2026, month: 11, day: 17, hour: 12))!
+    let result = policy.submitting("abc", challenge: "abc", state: CurfewState(lastSeen: free), now: free, awakeUptime: 1000)
+    #expect(result.response == .rejected(reason: "The shield is not up."))
+    #expect(result.state.pendingDelay == nil)
+}
+
+@Test("A submit after the clock moved back is rejected")
+func submitAfterRollbackRejected() {
+    let rolledBackState = CurfewState(lastSeen: night, clockRolledBack: true)
+    let result = policy.submitting("abc", challenge: "abc", state: rolledBackState, now: night, awakeUptime: 1000)
+    guard case .rejected(let reason) = result.response else {
+        Issue.record("expected a rejection")
+        return
+    }
+    #expect(reason.hasPrefix("The system clock was moved backwards."))
+    #expect(result.state == rolledBackState)
+}
+
+@Test("With no delay configured a correct string unlocks at once")
+func zeroDelayUnlocks() {
+    let instantPolicy = CurfewPolicy(schedule: Schedule(config: CurfewConfig(unlockDelay: 0), calendar: calendar))
+    let result = instantPolicy.submitting("abc", challenge: "abc", state: nightState(), now: night, awakeUptime: 1000)
+    #expect(result.response == .unlocked(until: night.addingTimeInterval(20 * 60)))
+    #expect(result.state.unlockCount == 1)
+}

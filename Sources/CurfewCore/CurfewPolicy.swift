@@ -190,17 +190,45 @@ public struct CurfewPolicy: Sendable {
         now: Date,
         awakeUptime: TimeInterval
     ) -> SubmitResult {
-        if state.pendingDelay != nil {
-            return SubmitResult(state: state, response: .rejected(reason: "An unlock is already counting down."))
+        func reject(_ reason: String) -> SubmitResult {
+            SubmitResult(state: state, response: .rejected(reason: reason))
         }
+
+        switch decide(state, now: now, awakeUptime: awakeUptime) {
+        case .clear, .warning:
+            return reject("The shield is not up.")
+        case .delaying:
+            return reject("An unlock is already counting down.")
+        case .shielded(.clockRolledBack):
+            // Typing cannot buy back time that was taken off the clock: that
+            // would make the date setting the cheapest bypass in the design.
+            return reject(
+                "The system clock was moved backwards. "
+                    + "The shield lifts once real time passes \(Self.shortTime(state.lastSeen))."
+            )
+        case .shielded:
+            break
+        }
+
         guard let challenge, challenge == text else {
-            return SubmitResult(state: state, response: .rejected(reason: "That is not the string on the screen."))
+            return reject("That is not the string on the screen.")
         }
-        let delayedState = requestUnlock(state, now: now, awakeUptime: awakeUptime)
-        return SubmitResult(
-            state: delayedState,
-            response: .delayStarted(remaining: config.unlockDelay)
-        )
+
+        let requestedState = requestUnlock(state, now: now, awakeUptime: awakeUptime)
+        if requestedState.pendingDelay != nil {
+            return SubmitResult(state: requestedState, response: .delayStarted(remaining: config.unlockDelay))
+        }
+        guard let until = requestedState.unlockedUntil else {
+            return reject("The schedule granted no time.")
+        }
+        return SubmitResult(state: requestedState, response: .unlocked(until: until))
+    }
+
+    /// A date as "Tue 22:00", for messages and the event log.
+    public static func shortTime(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "EEE HH:mm"
+        return formatter.string(from: date)
     }
 
     /// The state with a grace running from now.
