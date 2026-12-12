@@ -1,0 +1,27 @@
+import Foundation
+import Testing
+
+@testable import CurfewCore
+
+@Test("A delaying status round-trips with its remaining seconds")
+func delayingStatusRoundTrips() throws {
+    let status = CurfewStatus(
+        shield: true,
+        cause: .night,
+        period: .night,
+        delayRemaining: 180,
+        grace: 1200,
+        unlockCount: 2,
+        now: Date(timeIntervalSince1970: 1_800_000_000)
+    )
+    let data = try CurfewCoding.encoder.encode(CurfewResponse.status(status))
+    let decoded = try CurfewCoding.decoder.decode(CurfewResponse.self, from: data)
+    #expect(decoded == .status(status))
+}
+
+@Test("A status without a delay decodes with no remaining seconds")
+func statusWithoutDelay() throws {
+    let status = CurfewStatus.unreachable(now: Date(timeIntervalSince1970: 1_800_000_000))
+    let data = try CurfewCoding.encoder.encode(status)
+    #expect(try CurfewCoding.decoder.decode(CurfewStatus.self, from: data).delayRemaining == nil)
+}

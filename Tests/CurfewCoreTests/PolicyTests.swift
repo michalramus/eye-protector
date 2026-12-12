@@ -34,45 +34,45 @@ private func state(
 
 @Test("With no grace, a night instant is shielded as night")
 func nightWithoutGrace() {
-    #expect(policy.decide(state(lastSeen: night), now: night) == .shielded(.schedule(.night)))
+    #expect(policy.decide(state(lastSeen: night), now: night, awakeUptime: 1000) == .shielded(.schedule(.night)))
 }
 
 @Test("With no grace, a weekend instant is shielded as weekend")
 func weekendWithoutGrace() {
-    #expect(policy.decide(state(lastSeen: weekend), now: weekend) == .shielded(.schedule(.weekend)))
+    #expect(policy.decide(state(lastSeen: weekend), now: weekend, awakeUptime: 1000) == .shielded(.schedule(.weekend)))
 }
 
 @Test("Grace with more than the warning lead left is clear until it runs out")
 func graceWithTimeLeft() {
     let until = night.addingTimeInterval(600)
-    let decision = policy.decide(state(unlockedUntil: until, lastSeen: night), now: night)
+    let decision = policy.decide(state(unlockedUntil: until, lastSeen: night), now: night, awakeUptime: 1000)
     #expect(decision == .clear(nextRise: until))
 }
 
 @Test("Grace inside the warning lead warns that the shield rises when it ends")
 func graceInsideWarningLead() {
     let until = night.addingTimeInterval(60)
-    let decision = policy.decide(state(unlockedUntil: until, lastSeen: night), now: night)
+    let decision = policy.decide(state(unlockedUntil: until, lastSeen: night), now: night, awakeUptime: 1000)
     #expect(decision == .warning(raisesAt: until))
 }
 
 @Test("Expired grace is shielded again")
 func expiredGrace() {
     let until = night.addingTimeInterval(-1)
-    let decision = policy.decide(state(unlockedUntil: until, lastSeen: night), now: night)
+    let decision = policy.decide(state(unlockedUntil: until, lastSeen: night), now: night, awakeUptime: 1000)
     #expect(decision == .shielded(.schedule(.night)))
 }
 
 @Test("Well before the rise a free instant is clear until it")
 func freeWellBeforeRise() {
-    let decision = policy.decide(state(lastSeen: free), now: free)
+    let decision = policy.decide(state(lastSeen: free), now: free, awakeUptime: 1000)
     #expect(decision == .clear(nextRise: date(2026, 11, 17, 20, 0)))
 }
 
 @Test("Inside the warning lead a free instant warns of the rise")
 func freeInsideWarningLead() {
     let now = date(2026, 11, 17, 19, 59)
-    let decision = policy.decide(state(lastSeen: now), now: now)
+    let decision = policy.decide(state(lastSeen: now), now: now, awakeUptime: 1000)
     #expect(decision == .warning(raisesAt: date(2026, 11, 17, 20, 0)))
 }
 
@@ -107,7 +107,7 @@ func clockRollback() {
     let before = state(unlockedUntil: seen.addingTimeInterval(600), lastSeen: seen)
     let now = seen.addingTimeInterval(-(CurfewPolicy.clockTolerance + 1))
 
-    let after = policy.observing(before, now: now)
+    let after = policy.observing(before, now: now, awakeUptime: 1000)
 
     #expect(after.clockRolledBack)
     #expect(after.unlockedUntil == nil)
@@ -119,8 +119,8 @@ func rollbackShieldsFreeInstant() {
     let seen = date(2026, 11, 17, 22, 0)
     // Wound back ten hours into the free afternoon.
     let now = date(2026, 11, 17, 12, 0)
-    let after = policy.observing(state(lastSeen: seen), now: now)
-    #expect(policy.decide(after, now: now) == .shielded(.clockRolledBack))
+    let after = policy.observing(state(lastSeen: seen), now: now, awakeUptime: 1000)
+    #expect(policy.decide(after, now: now, awakeUptime: 1000) == .shielded(.clockRolledBack))
 }
 
 @Test("A backwards jump within the tolerance is ignored and lastSeen does not move back")
@@ -129,7 +129,7 @@ func smallBackwardsJump() {
     let before = state(unlockedUntil: seen.addingTimeInterval(600), lastSeen: seen)
     let now = seen.addingTimeInterval(-(CurfewPolicy.clockTolerance - 1))
 
-    let after = policy.observing(before, now: now)
+    let after = policy.observing(before, now: now, awakeUptime: 1000)
 
     #expect(!after.clockRolledBack)
     #expect(after.unlockedUntil == before.unlockedUntil)
@@ -142,19 +142,19 @@ func clockCatchesUp() {
     let rolled = state(lastSeen: seen, clockRolledBack: true)
 
     // Still behind: stays flagged.
-    let behind = policy.observing(rolled, now: seen.addingTimeInterval(-60))
+    let behind = policy.observing(rolled, now: seen.addingTimeInterval(-60), awakeUptime: 1000)
     #expect(behind.clockRolledBack)
 
-    let caughtUp = policy.observing(rolled, now: seen)
+    let caughtUp = policy.observing(rolled, now: seen, awakeUptime: 1000)
     #expect(!caughtUp.clockRolledBack)
-    #expect(policy.decide(caughtUp, now: seen) == .shielded(.schedule(.night)))
+    #expect(policy.decide(caughtUp, now: seen, awakeUptime: 1000) == .shielded(.schedule(.night)))
 }
 
 @Test("lastSeen only ever moves forward")
 func lastSeenMovesForward() {
     let seen = date(2026, 11, 17, 22, 0)
     let later = seen.addingTimeInterval(60)
-    #expect(policy.observing(state(lastSeen: seen), now: later).lastSeen == later)
+    #expect(policy.observing(state(lastSeen: seen), now: later, awakeUptime: 1000).lastSeen == later)
 }
 
 // MARK: - Fresh state
@@ -164,6 +164,151 @@ func freshStateFailsClosed() {
     let fresh = CurfewPolicy.freshState(now: night)
     #expect(fresh.unlockedUntil == nil)
     #expect(fresh.lastSeen == night)
-    #expect(policy.decide(fresh, now: night) == .shielded(.schedule(.night)))
-    #expect(policy.decide(CurfewPolicy.freshState(now: weekend), now: weekend) == .shielded(.schedule(.weekend)))
+    #expect(policy.decide(fresh, now: night, awakeUptime: 1000) == .shielded(.schedule(.night)))
+    #expect(policy.decide(CurfewPolicy.freshState(now: weekend), now: weekend, awakeUptime: 1000) == .shielded(.schedule(.weekend)))
+}
+
+// MARK: - Unlock delay
+
+@Test("A passed challenge starts a delay and the shield stays up")
+func challengeStartsDelay() {
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    #expect(delayedState.unlockedUntil == nil)
+    #expect(delayedState.unlockCount == 0)
+    #expect(policy.decide(delayedState, now: night, awakeUptime: 1000) == .delaying(remaining: 300))
+    #expect(policy.decide(delayedState, now: night, awakeUptime: 1100) == .delaying(remaining: 200))
+}
+
+@Test("When the delay ends, grace starts from that moment")
+func delayEndStartsGrace() {
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let delayEndTime = night.addingTimeInterval(300)
+    let observedState = policy.observing(delayedState, now: delayEndTime, awakeUptime: 1300)
+    #expect(observedState.unlockedUntil == delayEndTime.addingTimeInterval(20 * 60))
+    #expect(observedState.unlockCount == 1)
+    #expect(observedState.pendingDelay == nil)
+    #expect(policy.decide(observedState, now: delayEndTime, awakeUptime: 1300) == .clear(nextRise: delayEndTime.addingTimeInterval(20 * 60)))
+}
+
+@Test("Wall time passing while the awake clock stands still does not end the delay")
+func sleepDoesNotFinishDelay() {
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let afterSleepTime = night.addingTimeInterval(3600)
+    let observedState = policy.observing(delayedState, now: afterSleepTime, awakeUptime: 1010)
+    #expect(observedState.unlockedUntil == nil)
+    #expect(policy.decide(observedState, now: afterSleepTime, awakeUptime: 1010) == .delaying(remaining: 290))
+}
+
+@Test("A zero delay unlocks at once")
+func zeroDelayUnlocksAtOnce() {
+    let instantPolicy = CurfewPolicy(schedule: Schedule(config: CurfewConfig(unlockDelay: 0), calendar: calendar))
+    let instantState = instantPolicy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    #expect(instantState.unlockedUntil == night.addingTimeInterval(20 * 60))
+    #expect(instantState.unlockCount == 1)
+    #expect(instantState.pendingDelay == nil)
+}
+
+@Test("A delay running when the period ends is dropped")
+func periodEndDropsDelay() {
+    let beforeDawnTime = date(2026, 11, 18, 10, 59)
+    let delayedState = policy.requestUnlock(state(lastSeen: beforeDawnTime), now: beforeDawnTime, awakeUptime: 1000)
+    let afterDawnTime = date(2026, 11, 18, 11, 1)
+    let observedState = policy.observing(delayedState, now: afterDawnTime, awakeUptime: 1120)
+    #expect(observedState.pendingDelay == nil)
+    #expect(observedState.unlockCount == 0)
+    guard case .clear = policy.decide(observedState, now: afterDawnTime, awakeUptime: 1120) else {
+        Issue.record("expected clear")
+        return
+    }
+}
+
+@Test("A clock rollback drops the delay and the shield is up for the rollback")
+func rollbackDropsDelay() {
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let rolledBackState = policy.observing(delayedState, now: night.addingTimeInterval(-3600), awakeUptime: 1400)
+    #expect(rolledBackState.pendingDelay == nil)
+    #expect(rolledBackState.unlockedUntil == nil)
+    #expect(policy.decide(rolledBackState, now: night.addingTimeInterval(-3600), awakeUptime: 1400) == .shielded(.clockRolledBack))
+}
+
+@Test("A second request during the delay does not restart or shorten it")
+func repeatedRequestKeepsDelay() {
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let repeatedState = policy.requestUnlock(delayedState, now: night.addingTimeInterval(100), awakeUptime: 1100)
+    #expect(repeatedState.pendingDelay == delayedState.pendingDelay)
+    #expect(repeatedState.unlockCount == 0)
+}
+
+@Test("The delay is not written to the persisted state")
+func delayIsNotPersisted() throws {
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let encodedState = try CurfewCoding.encoder.encode(delayedState)
+    #expect(!String(decoding: encodedState, as: UTF8.self).contains("delay"))
+    let restoredState = try CurfewCoding.decoder.decode(CurfewState.self, from: encodedState)
+    #expect(restoredState.pendingDelay == nil)
+    #expect(policy.decide(restoredState, now: night, awakeUptime: 1000) == .shielded(.schedule(.night)))
+}
+
+@Test("A config reload mid-delay does not change the reported remaining time")
+func reloadKeepsRemainingDelay() {
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let shortPolicy = CurfewPolicy(schedule: Schedule(config: CurfewConfig(unlockDelay: 60), calendar: calendar))
+    #expect(shortPolicy.decide(delayedState, now: night, awakeUptime: 1000) == .delaying(remaining: 300))
+    #expect(shortPolicy.decide(delayedState, now: night, awakeUptime: 1100) == .delaying(remaining: 200))
+}
+
+@Test("Requesting an unlock outside a curfew period changes nothing")
+func requestOutsidePeriodIsNoOp() {
+    let freeState = state(lastSeen: free)
+    #expect(policy.requestUnlock(freeState, now: free, awakeUptime: 1000) == freeState)
+}
+
+@Test("Requesting an unlock while the clock is rolled back changes nothing")
+func requestWhileRolledBackIsNoOp() {
+    let rolledBackState = state(lastSeen: night, clockRolledBack: true)
+    #expect(policy.requestUnlock(rolledBackState, now: night, awakeUptime: 1000) == rolledBackState)
+}
+
+@Test("Requesting an unlock during a running grace changes nothing")
+func requestDuringGraceIsNoOp() {
+    let graceState = state(unlockedUntil: night.addingTimeInterval(600), lastSeen: night)
+    #expect(policy.requestUnlock(graceState, now: night, awakeUptime: 1000) == graceState)
+}
+
+@Test("A running grace is not hidden by a leftover delay")
+func graceBeatsLeftoverDelay() {
+    var mixedState = state(unlockedUntil: night.addingTimeInterval(600), lastSeen: night)
+    mixedState.pendingDelay = PendingDelay(endsAtUptime: 1300, periodEndsAt: nil)
+    guard case .clear = policy.decide(mixedState, now: night, awakeUptime: 1000) else {
+        Issue.record("expected clear")
+        return
+    }
+}
+
+@Test("A running delay wins over a request after the delay is reloaded to zero")
+func runningDelayBeatsZeroDelayRequest() {
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let instantPolicy = CurfewPolicy(schedule: Schedule(config: CurfewConfig(unlockDelay: 0), calendar: calendar))
+    #expect(instantPolicy.requestUnlock(delayedState, now: night, awakeUptime: 1100) == delayedState)
+}
+
+@Test("A delay from one night is dropped when a later blocked period is observed first")
+func delayDoesNotCarryIntoLaterPeriod() {
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let observedState = policy.observing(delayedState, now: weekend, awakeUptime: 1010)
+    #expect(observedState.pendingDelay == nil)
+    #expect(observedState.unlockedUntil == nil)
+    #expect(policy.decide(observedState, now: weekend, awakeUptime: 1010) == .shielded(.schedule(.weekend)))
+}
+
+@Test("A delay ending in a free period after a config reload is dropped without an unlock")
+func delayEndingInFreePeriodDoesNotUnlock() {
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let earlyEndConfig = CurfewConfig(nightEnd: TimeOfDay(hour: 22, minute: 3))
+    let reloadedPolicy = CurfewPolicy(schedule: Schedule(config: earlyEndConfig, calendar: calendar))
+    let delayEndTime = night.addingTimeInterval(300)
+    let observedState = reloadedPolicy.observing(delayedState, now: delayEndTime, awakeUptime: 1300)
+    #expect(observedState.unlockCount == 0)
+    #expect(observedState.unlockedUntil == nil)
+    #expect(observedState.pendingDelay == nil)
 }

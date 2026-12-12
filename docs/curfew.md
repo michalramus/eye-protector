@@ -59,10 +59,13 @@ Out-of-range values are clamped, not rejected.
 | `weekendGrace` | 1800 (30 min) | 60–14400 seconds |
 | `warningLead` | 120 seconds | 0 up to the shorter of the two graces |
 | `challengeLength` | 200 | 10–1000 characters |
+| `unlockDelay` | 300 (5 min) | 0–3600 seconds of awake time between a passed challenge and the unlock; 0 unlocks at once |
 | `journalDirectory` | none, journal off | Folder path, `~` allowed. Entries are `.md` files, written by the agent as the user |
 
 `nightStart` and `nightEnd` are `"HH:MM"` strings, 24-hour, for example
 `{"nightStart": "21:30"}`.
+
+Reloading the config does not change an unlock delay that is already running.
 
 ## Journal
 

@@ -119,8 +119,9 @@ final class CurfewDaemon: Sendable {
             reloadConfigIfChanged(&box)
 
             let policy = Self.policy(for: box.config)
-            box.state = policy.observing(box.state, now: now)
-            let decision = policy.decide(box.state, now: now)
+            let awakeUptime = ProcessInfo.processInfo.systemUptime
+            box.state = policy.observing(box.state, now: now, awakeUptime: awakeUptime)
+            let decision = policy.decide(box.state, now: now, awakeUptime: awakeUptime)
 
             issueOrRetireChallenge(&box, decision: decision)
             announce(&box, decision: decision)
@@ -190,7 +191,7 @@ final class CurfewDaemon: Sendable {
         let now = Date()
         return box.withLock { box in
             let policy = Self.policy(for: box.config)
-            let decision = policy.decide(box.state, now: now)
+            let decision = policy.decide(box.state, now: now, awakeUptime: ProcessInfo.processInfo.systemUptime)
             issueOrRetireChallenge(&box, decision: decision)
 
             switch request {
@@ -212,19 +213,25 @@ final class CurfewDaemon: Sendable {
         let grace = policy.schedule.grace(for: period)
         let journalDirectory = resolveJournalDirectory(box.config)
 
-        switch decision {
-        case .shielded(let reason):
-            return CurfewStatus(
+        func makeShieldedStatus(cause: ShieldCause, challenge: String?, delayRemaining: TimeInterval?) -> CurfewStatus {
+            CurfewStatus(
                 shield: true,
-                cause: Self.cause(for: reason),
+                cause: cause,
                 period: period,
-                challenge: box.challenge?.text,
-                raisesAt: nil,
+                challenge: challenge,
+                delayRemaining: delayRemaining,
                 grace: grace,
                 unlockCount: box.state.unlockCount,
                 now: now,
                 journalDirectory: journalDirectory
             )
+        }
+
+        switch decision {
+        case .shielded(let reason):
+            return makeShieldedStatus(cause: Self.cause(for: reason), challenge: box.challenge?.text, delayRemaining: nil)
+        case .delaying(let remaining):
+            return makeShieldedStatus(cause: Self.cause(for: .schedule(period)), challenge: nil, delayRemaining: remaining)
         case .warning(let raisesAt):
             return CurfewStatus(
                 shield: false,

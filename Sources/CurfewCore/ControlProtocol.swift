@@ -31,7 +31,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
     public var cause: ShieldCause?
     public var period: CurfewPeriod
 
-    /// Present exactly while the shield is up. Issued by the daemon so that
+    /// Present while the shield is up and no unlock delay is running. Issued by the daemon so that
     /// the string the user is typing and the string being checked are the
     /// same object, even across an agent restart mid-type.
     public var challenge: String?
@@ -44,6 +44,9 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
     /// When the shield next goes up — either the end of the current grace or
     /// the start of the next blocked period.
     public var raisesAt: Date?
+
+    /// Seconds of awake time left on the unlock delay, present only while it runs.
+    public var delayRemaining: TimeInterval?
 
     /// What one passed challenge buys right now.
     public var grace: TimeInterval
@@ -66,6 +69,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         challenge: String? = nil,
         warning: Bool = false,
         raisesAt: Date? = nil,
+        delayRemaining: TimeInterval? = nil,
         grace: TimeInterval,
         unlockCount: Int,
         now: Date,
@@ -77,6 +81,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         self.challenge = challenge
         self.warning = warning
         self.raisesAt = raisesAt
+        self.delayRemaining = delayRemaining
         self.grace = grace
         self.unlockCount = unlockCount
         self.now = now

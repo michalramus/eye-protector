@@ -8,3 +8,4 @@ Resources/Curfew.icns
 Resources/Curfew.iconset/
 dist/
 *.xcuserstate
+.serena/
