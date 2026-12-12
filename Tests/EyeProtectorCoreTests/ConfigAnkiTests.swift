@@ -49,3 +49,9 @@ func warningLeadClampIsNotSticky() {
         sessionLength: 1800, breakLength: 30, warningEnabled: true, launchAtLogin: false)
     #expect(regrown.warningLead == 300)
 }
+
+@Test("A NaN length falls to the lower bound")
+func nanLengthClamps() {
+    #expect(Config(sessionLength: .nan, breakLength: .nan).sessionLength == 60)
+    #expect(Config(sessionLength: .nan, breakLength: .nan).breakLength == 5)
+}

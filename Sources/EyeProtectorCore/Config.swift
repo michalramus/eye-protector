@@ -72,13 +72,8 @@ public struct Config: Equatable, Sendable {
 
 extension Comparable {
     func clamped(to range: ClosedRange<Self>) -> Self {
-        Swift.min(Swift.max(self, range.lowerBound), range.upperBound)
-    }
-}
-
-extension TimeInterval {
-    func clamped(to range: ClosedRange<TimeInterval>) -> TimeInterval {
-        guard !isNaN else { return range.lowerBound }
+        // A NaN is not equal to itself and falls to the lower bound.
+        guard self == self else { return range.lowerBound }
         return Swift.min(Swift.max(self, range.lowerBound), range.upperBound)
     }
 }
