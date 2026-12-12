@@ -1,8 +1,7 @@
 import Foundation
 
-/// Loads up to `count` randomly picked due cards, or nothing on any failure, timeout or cancellation.
-/// Returns at the timeout even if the transport ignores cancellation.
-/// Cards are inlined with their Anki images; if that is not done by the timeout, the cards come without images.
+/// Loads up to `count` random due cards with their images inlined, or nothing on failure or cancellation.
+/// At the timeout it returns the cards loaded so far, those not yet inlined without images.
 public func loadFlashcards(
     client: AnkiConnectClient,
     deck: String,
@@ -18,11 +17,13 @@ public func loadFlashcards(
         guard !reviewCardIds.isEmpty else { return [AnkiCard]() }
         guard let fetchedCards = try? await client.fetchCardsInfo(cardIds: reviewCardIds) else { return [] }
         race.setFallback(fetchedCards)
-        var imageCards: [AnkiCard] = []
-        for fetchedCard in fetchedCards {
-            imageCards.append(await inlineCardImages(fetchedCard, client: client))
+        var reviewCards = fetchedCards
+        for cardIndex in reviewCards.indices {
+            if Task.isCancelled { break }
+            reviewCards[cardIndex] = await inlineCardImages(reviewCards[cardIndex], client: client)
+            race.setFallback(reviewCards)
         }
-        return imageCards
+        return reviewCards
     }
     let timerTask = Task {
         try? await Task.sleep(for: timeout)

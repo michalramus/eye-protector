@@ -164,3 +164,35 @@ func loaderKeepsCardsWhenMediaTimesOut() async {
     #expect(cards.map(\.question) == [#"<img src="q.png">"#])
     #expect(ContinuousClock.now - started < .seconds(5))
 }
+
+/// Answers the first media request, then hangs on later ones.
+private final class HangAfterFirstMediaTransport: AnkiTransport, @unchecked Sendable {
+    let cardReplies: FakeTransport
+    private let lock = NSLock()
+    private var mediaRequestCount = 0
+    init(cardReplies: FakeTransport) { self.cardReplies = cardReplies }
+    func send(_ body: Data, timeout: Duration) async throws -> Data {
+        if parseJSON(body)["action"] as? String == "retrieveMediaFile" {
+            let isFirst = lock.withLock { () -> Bool in mediaRequestCount += 1; return mediaRequestCount == 1 }
+            if !isFirst { try await Task.sleep(for: .seconds(30)) }
+        }
+        return try await cardReplies.send(body, timeout: timeout)
+    }
+}
+
+@Test("A timeout keeps the cards inlined so far")
+func loaderKeepsInlinedCardsOnTimeout() async {
+    func makeCardJson(_ id: Int) -> String {
+        #"{"cardId":\#(id),"question":"<img src=\"q.png\">","answer":"a","css":"c","deckName":"D"}"#
+    }
+    let fake = FakeTransport(replies: [
+        makeReply(#"{"result":[1,2],"error":null}"#),
+        makeReply(#"{"result":[\#(makeCardJson(1)),\#(makeCardJson(2))],"error":null}"#),
+        makeReply(#"{"result":"aGk=","error":null}"#),
+    ])
+    let cards = await loadFlashcards(
+        client: AnkiConnectClient(transport: HangAfterFirstMediaTransport(cardReplies: fake)),
+        deck: "D", count: 2, timeout: .milliseconds(300))
+    #expect(cards.count == 2)
+    #expect(cards.filter { $0.question.contains("data:image/png") }.count == 1)
+}
