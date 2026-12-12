@@ -11,7 +11,9 @@ private let sampleCards = [
 @MainActor
 private final class Recorder {
     var startCount = 0
-    var submittedBatches: [[AnkiAnswer]] = []
+    var events: [String] = []
+    var submittedAnswers: [AnkiAnswer] = []
+    var syncCount = 0
     var loadCount = 0
 }
 
@@ -22,7 +24,14 @@ private func makeModel(cards: [AnkiCard], recorder: Recorder) -> FlashcardReview
             await MainActor.run { recorder.loadCount += 1 }
             return cards
         },
-        submitAnswers: { answers in recorder.submittedBatches.append(answers) },
+        submitAnswer: { answer in
+            recorder.submittedAnswers.append(answer)
+            recorder.events.append("answer")
+        },
+        syncAnki: {
+            recorder.syncCount += 1
+            recorder.events.append("sync")
+        },
         startSession: { recorder.startCount += 1 }
     )
 }
@@ -52,13 +61,14 @@ func emptyLoadStartsSession() async {
     await model.waitForLoad()
 
     #expect(recorder.startCount == 1)
-    #expect(recorder.submittedBatches.isEmpty)
+    #expect(recorder.submittedAnswers.isEmpty)
+    #expect(recorder.syncCount == 0)
     #expect(model.phase == .idle)
 }
 
-@Test("Reviewing all cards submits every grade, then starts the session")
+@Test("Each grade is submitted at once, sync follows the last, then the session starts")
 @MainActor
-func reviewSubmitsThenStarts() async {
+func reviewSubmitsEachGradeThenSyncs() async {
     let recorder = Recorder()
     let model = makeModel(cards: sampleCards, recorder: recorder)
 
@@ -74,15 +84,17 @@ func reviewSubmitsThenStarts() async {
     #expect(model.session?.state == .showingAnswer(sampleCards[0]))
     model.grade(ease: 3)
     #expect(model.progressText == "2/2")
-    #expect(recorder.submittedBatches.isEmpty)
+    #expect(recorder.submittedAnswers == [AnkiAnswer(cardId: 1, ease: 3)])
+    #expect(recorder.syncCount == 0)
 
     model.revealAnswer()
     model.grade(ease: 1)
 
-    #expect(recorder.submittedBatches == [[
+    #expect(recorder.submittedAnswers == [
         AnkiAnswer(cardId: 1, ease: 3),
         AnkiAnswer(cardId: 2, ease: 1),
-    ]])
+    ])
+    #expect(recorder.events == ["answer", "answer", "sync"])
     #expect(recorder.startCount == 1)
     #expect(model.phase == .idle)
     #expect(model.session == nil)
@@ -103,63 +115,4 @@ func doubleBeginIgnored() async {
     #expect(recorder.loadCount == 1)
     #expect(recorder.startCount == 0)
     #expect(model.phase == .reviewing)
-}
-
-@Test("Abandoning mid-review submits only the grades already given, without starting")
-@MainActor
-func abandonSubmitsGivenGrades() async {
-    let recorder = Recorder()
-    let model = makeModel(cards: sampleCards, recorder: recorder)
-    model.begin(isEnabled: true)
-    await model.waitForLoad()
-    model.revealAnswer()
-    model.grade(ease: 4)
-
-    model.abandon()
-
-    #expect(recorder.submittedBatches == [[AnkiAnswer(cardId: 1, ease: 4)]])
-    #expect(recorder.startCount == 0)
-    #expect(model.phase == .idle)
-    #expect(model.session == nil)
-    model.grade(ease: 3)
-    #expect(recorder.submittedBatches.count == 1)
-}
-
-@Test("Abandoning before any grade submits nothing")
-@MainActor
-func abandonWithoutGradesSubmitsNothing() async {
-    let recorder = Recorder()
-    let model = makeModel(cards: sampleCards, recorder: recorder)
-    model.begin(isEnabled: true)
-    await model.waitForLoad()
-
-    model.abandon()
-
-    #expect(recorder.submittedBatches.isEmpty)
-    #expect(model.phase == .idle)
-}
-
-@Test("Abandoning while loading drops the late result")
-@MainActor
-func abandonWhileLoadingDropsResult() async {
-    let recorder = Recorder()
-    let (gate, release) = AsyncStream<Void>.makeStream()
-    let model = FlashcardReviewModel(
-        loadCards: {
-            for await _ in gate { break }
-            return sampleCards
-        },
-        submitAnswers: { recorder.submittedBatches.append($0) },
-        startSession: { recorder.startCount += 1 }
-    )
-    model.begin(isEnabled: true)
-
-    model.abandon()
-    release.yield()
-    await model.waitForLoad()
-
-    #expect(model.phase == .idle)
-    #expect(model.session == nil)
-    #expect(recorder.startCount == 0)
-    #expect(recorder.submittedBatches.isEmpty)
 }

@@ -16,6 +16,8 @@ final class CycleController {
     private let hud = WarningHUD()
     private let nets: SafetyNets
 
+    private static let ankiClient = AnkiConnectClient(transport: URLSessionAnkiTransport())
+
     private var ticker: Timer?
     private var deadMan: Timer?
     private var observers: [(center: NotificationCenter, token: any NSObjectProtocol)] = []
@@ -41,24 +43,17 @@ final class CycleController {
             counters: store.loadCounters()
         )
 
+        let ankiClient = Self.ankiClient
+        let ankiQueue = AnkiWriteQueue(client: ankiClient)
         let review = FlashcardReviewModel(
             loadCards: { [weak self] in
                 let settings = await MainActor.run {
                     (deck: self?.engine.config.ankiDeck ?? "", count: self?.engine.config.ankiCardCount ?? 0)
                 }
-                let client = AnkiConnectClient(transport: URLSessionAnkiTransport())
-                return await loadFlashcards(client: client, deck: settings.deck, count: settings.count)
+                return await loadFlashcards(client: ankiClient, deck: settings.deck, count: settings.count)
             },
-            submitAnswers: { answers in
-                Task.detached {
-                    let client = AnkiConnectClient(transport: URLSessionAnkiTransport())
-                    let failures = await submitGrades(answers, client: client)
-                    for failure in failures {
-                        Logger(subsystem: "eye-protector", category: "anki")
-                            .error("Anki submit failed: \(String(describing: failure))")
-                    }
-                }
-            },
+            submitAnswer: { answer in ankiQueue.enqueueAnswer(answer) },
+            syncAnki: { ankiQueue.enqueueSync() },
             startSession: { [weak self] in self?.send(.startPressed) }
         )
         overlay.model.review = review
@@ -145,7 +140,6 @@ final class CycleController {
             setOverlayPhase(.idle)
 
         case .break(let endsAt, let escapable):
-            overlay.model.review?.abandon()
             // The remaining time genuinely changes every tick; this one is
             // meant to republish, that is the countdown.
             setOverlayPhase(
@@ -153,11 +147,10 @@ final class CycleController {
             )
 
         case .warning(let endsAt):
-            overlay.model.review?.abandon()
             hud.model.remaining = endsAt.timeIntervalSinceNow
 
         case .session:
-            overlay.model.review?.abandon()
+            break
         }
     }
 

@@ -21,16 +21,19 @@ public final class FlashcardReviewModel {
     }
 
     private let loadCards: @Sendable () async -> [AnkiCard]
-    private let submitAnswers: @MainActor ([AnkiAnswer]) -> Void
+    private let submitAnswer: @MainActor (AnkiAnswer) -> Void
+    private let syncAnki: @MainActor () -> Void
     private let startSession: @MainActor () -> Void
 
     public init(
         loadCards: @escaping @Sendable () async -> [AnkiCard],
-        submitAnswers: @escaping @MainActor ([AnkiAnswer]) -> Void,
+        submitAnswer: @escaping @MainActor (AnkiAnswer) -> Void,
+        syncAnki: @escaping @MainActor () -> Void,
         startSession: @escaping @MainActor () -> Void
     ) {
         self.loadCards = loadCards
-        self.submitAnswers = submitAnswers
+        self.submitAnswer = submitAnswer
+        self.syncAnki = syncAnki
         self.startSession = startSession
     }
 
@@ -45,7 +48,6 @@ public final class FlashcardReviewModel {
         phase = .loading
         loadTask = Task { [loadCards] in
             let cards = await loadCards()
-            guard !Task.isCancelled else { return }
             finishLoading(with: cards)
         }
     }
@@ -55,19 +57,7 @@ public final class FlashcardReviewModel {
         await loadTask?.value
     }
 
-    /// Leaves the review without starting a session; only grades already given are submitted.
-    public func abandon() {
-        guard phase != .idle else { return }
-        loadTask?.cancel()
-        loadTask = nil
-        let givenAnswers = session?.answers ?? []
-        session = nil
-        phase = .idle
-        if !givenAnswers.isEmpty { submitAnswers(givenAnswers) }
-    }
-
     private func finishLoading(with cards: [AnkiCard]) {
-        guard phase == .loading else { return }
         guard !cards.isEmpty else {
             phase = .idle
             startSession()
@@ -85,10 +75,16 @@ public final class FlashcardReviewModel {
 
     public func grade(ease: Int) {
         guard phase == .reviewing, var nextSession = session else { return }
+        let previousAnswerCount = nextSession.answers.count
         nextSession.grade(ease: ease)
         session = nextSession
+        if let givenAnswer = nextSession.answers.last,
+            nextSession.answers.count > previousAnswerCount
+        {
+            submitAnswer(givenAnswer)
+        }
         guard nextSession.state == .finished else { return }
-        submitAnswers(nextSession.answers)
+        syncAnki()
         session = nil
         phase = .idle
         startSession()
