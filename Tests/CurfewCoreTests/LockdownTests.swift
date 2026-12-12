@@ -108,3 +108,10 @@ func backToBackLockdownStaysFrozen() {
     #expect(resolution == ConfigResolution(
         config: shortGapConfig, frozenConfig: FrozenConfig(config: shortGapConfig, until: date(19, 11))))
 }
+
+@Test("A frozen config survives the snapshot file")
+func frozenConfigRoundTrips() throws {
+    let frozenConfig = FrozenConfig(config: laterNightConfig, until: date(18, 11))
+    let data = try CurfewCoding.encoder.encode(frozenConfig)
+    #expect(try CurfewCoding.decoder.decode(FrozenConfig.self, from: data) == frozenConfig)
+}
