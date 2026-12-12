@@ -81,6 +81,7 @@ struct Installer: Sendable {
         try? FileManager.default.removeItem(atPath: paths.daemonPlist)
         try? FileManager.default.removeItem(atPath: paths.agentPlist)
         try? FileManager.default.removeItem(atPath: paths.state)
+        try? FileManager.default.removeItem(atPath: paths.frozenConfig)
 
         print("removed. \(paths.supportDirectory) kept: the config and the log are in there.")
     }
