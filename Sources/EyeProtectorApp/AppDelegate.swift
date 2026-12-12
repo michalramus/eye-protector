@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         settings.onQuit = { NSApp.terminate(nil) }
         overlay.model.settings = settings
+        NSApp.mainMenu = EditMenu.makeMainMenu()
 
         cycle.onChange = { [weak self] in self?.refresh() }
         _ = menuBar
