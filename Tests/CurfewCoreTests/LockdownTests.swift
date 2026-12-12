@@ -97,3 +97,14 @@ func lockdownEndUnfreezes() {
         frozenConfig: frozenConfig, diskConfig: laterNightConfig, now: date(18, 11), calendar: calendar)
     #expect(resolution == ConfigResolution(config: laterNightConfig, frozenConfig: nil))
 }
+
+@Test("A frozen config whose next lockdown starts as this one ends stays frozen")
+func backToBackLockdownStaysFrozen() {
+    // Night 12:00 to 11:00 leaves a one-hour gap, inside the lead.
+    let shortGapConfig = CurfewConfig(nightStart: TimeOfDay(hour: 12, minute: 0))
+    let frozenConfig = FrozenConfig(config: shortGapConfig, until: date(18, 11))
+    let resolution = LockdownPolicy.resolveConfig(
+        frozenConfig: frozenConfig, diskConfig: .default, now: date(18, 11), calendar: calendar)
+    #expect(resolution == ConfigResolution(
+        config: shortGapConfig, frozenConfig: FrozenConfig(config: shortGapConfig, until: date(19, 11))))
+}

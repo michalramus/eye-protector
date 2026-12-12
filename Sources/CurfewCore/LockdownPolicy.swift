@@ -55,13 +55,22 @@ extension LockdownPolicy {
         now: Date,
         calendar: Calendar = .current
     ) -> ConfigResolution {
-        if let frozenConfig, now < frozenConfig.until {
-            return ConfigResolution(config: frozenConfig.config, frozenConfig: frozenConfig)
+        if let frozenConfig {
+            if now < frozenConfig.until {
+                return ConfigResolution(config: frozenConfig.config, frozenConfig: frozenConfig)
+            }
+            if let extendedResolution = freeze(frozenConfig.config, now: now, calendar: calendar) {
+                return extendedResolution
+            }
         }
-        let diskPolicy = LockdownPolicy(schedule: Schedule(config: diskConfig, calendar: calendar))
-        guard let lockdownEnd = diskPolicy.getLockdownEnd(now: now) else {
-            return ConfigResolution(config: diskConfig, frozenConfig: nil)
-        }
-        return ConfigResolution(config: diskConfig, frozenConfig: FrozenConfig(config: diskConfig, until: lockdownEnd))
+        return freeze(diskConfig, now: now, calendar: calendar)
+            ?? ConfigResolution(config: diskConfig, frozenConfig: nil)
+    }
+
+    /// The config frozen until its lockdown ends, or nil when it has no lockdown at `now`.
+    private static func freeze(_ config: CurfewConfig, now: Date, calendar: Calendar) -> ConfigResolution? {
+        let policy = LockdownPolicy(schedule: Schedule(config: config, calendar: calendar))
+        guard let lockdownEnd = policy.getLockdownEnd(now: now) else { return nil }
+        return ConfigResolution(config: config, frozenConfig: FrozenConfig(config: config, until: lockdownEnd))
     }
 }
