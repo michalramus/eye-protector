@@ -159,3 +159,12 @@ func uninstallFailsClosed() {
             frozenConfigFile: frozenConfigFile, configFile: validFile, now: noon, calendar: calendar) == .undecidable)
     }
 }
+
+@Test("The refusal names when the lockdown ends, or that it does not")
+func refusalText() {
+    let lockdownEnd = date(18, 11)
+    #expect(LockdownPolicy.makeRefusalText(until: lockdownEnd)
+        == "Uninstall is locked until \(CurfewPolicy.formatShortTime(lockdownEnd)).")
+    #expect(LockdownPolicy.makeRefusalText(until: .distantFuture)
+        == "Uninstall is locked: the blocked period has no end.")
+}

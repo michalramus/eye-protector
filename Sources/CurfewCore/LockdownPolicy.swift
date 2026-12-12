@@ -28,6 +28,14 @@ public struct LockdownPolicy: Sendable {
     public func isLockdownActive(now: Date) -> Bool {
         getLockdownEnd(now: now) != nil
     }
+
+    /// The message `--uninstall` prints while locked.
+    public static func makeRefusalText(until lockdownEnd: Date) -> String {
+        guard lockdownEnd != .distantFuture else {
+            return "Uninstall is locked: the blocked period has no end."
+        }
+        return "Uninstall is locked until \(CurfewPolicy.formatShortTime(lockdownEnd))."
+    }
 }
 
 /// The config held fixed during a lockdown, and when the lockdown ends.
