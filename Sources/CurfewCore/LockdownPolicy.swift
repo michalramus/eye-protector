@@ -55,6 +55,9 @@ extension LockdownPolicy {
         now: Date,
         calendar: Calendar = .current
     ) -> ConfigResolution {
+        if let frozenConfig, now < frozenConfig.until {
+            return ConfigResolution(config: frozenConfig.config, frozenConfig: frozenConfig)
+        }
         let diskPolicy = LockdownPolicy(schedule: Schedule(config: diskConfig, calendar: calendar))
         guard let lockdownEnd = diskPolicy.getLockdownEnd(now: now) else {
             return ConfigResolution(config: diskConfig, frozenConfig: nil)

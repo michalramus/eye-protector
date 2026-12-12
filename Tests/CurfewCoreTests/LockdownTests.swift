@@ -79,3 +79,13 @@ func enteringLockdownFreezesConfig() {
     #expect(resolution.config == .default)
     #expect(resolution.frozenConfig == FrozenConfig(config: .default, until: date(18, 11)))
 }
+
+@Test("While frozen, a disk config that shrinks the window is ignored, also after a restart")
+func frozenConfigWinsOverDisk() {
+    let frozenConfig = FrozenConfig(config: .default, until: date(18, 11))
+    // 19:00 is outside the later night's lead, so only the frozen config keeps the lockdown on.
+    let resolution = LockdownPolicy.resolveConfig(
+        frozenConfig: frozenConfig, diskConfig: laterNightConfig, now: date(17, 19), calendar: calendar)
+    #expect(resolution.config == .default)
+    #expect(resolution.frozenConfig == frozenConfig)
+}
