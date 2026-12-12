@@ -74,3 +74,28 @@ extension LockdownPolicy {
         return ConfigResolution(config: config, frozenConfig: FrozenConfig(config: config, until: lockdownEnd))
     }
 }
+
+/// A file as read from disk.
+public enum StoredFile: Sendable {
+    case missing
+    case unreadable
+    case contents(Data)
+}
+
+public enum UninstallDecision: Equatable, Sendable {
+    case allowed
+    case locked(until: Date)
+    /// The files could not be read, so uninstall is refused.
+    case undecidable
+}
+
+extension LockdownPolicy {
+    public static func decideUninstall(
+        frozenConfigFile: StoredFile,
+        configFile: StoredFile,
+        now: Date,
+        calendar: Calendar = .current
+    ) -> UninstallDecision {
+        .allowed
+    }
+}

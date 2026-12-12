@@ -115,3 +115,16 @@ func frozenConfigRoundTrips() throws {
     let data = try CurfewCoding.encoder.encode(frozenConfig)
     #expect(try CurfewCoding.decoder.decode(FrozenConfig.self, from: data) == frozenConfig)
 }
+
+// MARK: - Uninstall without the daemon
+
+private func makeConfigFile(_ config: CurfewConfig) -> StoredFile {
+    .contents(try! CurfewCoding.encoder.encode(config))
+}
+
+@Test("Outside the lockdown uninstall is allowed")
+func uninstallAllowedOutsideLockdown() {
+    let decision = LockdownPolicy.decideUninstall(
+        frozenConfigFile: .missing, configFile: makeConfigFile(.default), now: date(17, 12), calendar: calendar)
+    #expect(decision == .allowed)
+}
