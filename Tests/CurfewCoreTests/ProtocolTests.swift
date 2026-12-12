@@ -25,3 +25,9 @@ func statusWithoutDelay() throws {
     let data = try CurfewCoding.encoder.encode(status)
     #expect(try CurfewCoding.decoder.decode(CurfewStatus.self, from: data).delayRemaining == nil)
 }
+
+@Test("A delayStarted response round-trips")
+func delayStartedRoundTrips() throws {
+    let data = try CurfewCoding.encoder.encode(CurfewResponse.delayStarted(remaining: 300))
+    #expect(try CurfewCoding.decoder.decode(CurfewResponse.self, from: data) == .delayStarted(remaining: 300))
+}
