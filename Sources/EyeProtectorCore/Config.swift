@@ -46,6 +46,25 @@ public struct Config: Equatable, Sendable {
             Self.ankiCardCountBounds.upperBound)
     }
 
+    /// A copy with the cycle settings replaced and every other setting kept.
+    public func replacing(
+        sessionLength: TimeInterval,
+        breakLength: TimeInterval,
+        warningEnabled: Bool,
+        launchAtLogin: Bool
+    ) -> Config {
+        Config(
+            sessionLength: sessionLength,
+            breakLength: breakLength,
+            warningLead: warningLead,
+            warningEnabled: warningEnabled,
+            launchAtLogin: launchAtLogin,
+            ankiEnabled: ankiEnabled,
+            ankiDeck: ankiDeck,
+            ankiCardCount: ankiCardCount
+        )
+    }
+
     public static let `default` = Config()
 }
 

@@ -24,3 +24,17 @@ func ankiSettingsKept() {
     #expect(config.ankiEnabled)
     #expect(config.ankiDeck == "Spanish")
 }
+
+@Test("Replacing the cycle settings keeps the Anki settings")
+func replacingKeepsAnkiSettings() {
+    let base = Config(ankiEnabled: true, ankiDeck: "Spanish", ankiCardCount: 5)
+    let replaced = base.replacing(
+        sessionLength: 600, breakLength: 20, warningEnabled: false, launchAtLogin: true)
+    #expect(replaced.sessionLength == 600)
+    #expect(replaced.breakLength == 20)
+    #expect(!replaced.warningEnabled)
+    #expect(replaced.launchAtLogin)
+    #expect(replaced.ankiEnabled)
+    #expect(replaced.ankiDeck == "Spanish")
+    #expect(replaced.ankiCardCount == 5)
+}
