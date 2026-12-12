@@ -89,3 +89,11 @@ func frozenConfigWinsOverDisk() {
     #expect(resolution.config == .default)
     #expect(resolution.frozenConfig == frozenConfig)
 }
+
+@Test("When the lockdown ends the disk config applies and the snapshot is dropped")
+func lockdownEndUnfreezes() {
+    let frozenConfig = FrozenConfig(config: .default, until: date(18, 11))
+    let resolution = LockdownPolicy.resolveConfig(
+        frozenConfig: frozenConfig, diskConfig: laterNightConfig, now: date(18, 11), calendar: calendar)
+    #expect(resolution == ConfigResolution(config: laterNightConfig, frozenConfig: nil))
+}
