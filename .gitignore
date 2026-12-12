@@ -9,3 +9,4 @@ Resources/Curfew.iconset/
 dist/
 *.xcuserstate
 .serena/
+.DS_Store
