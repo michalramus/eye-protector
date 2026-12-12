@@ -300,3 +300,15 @@ func delayDoesNotCarryIntoLaterPeriod() {
     #expect(observedState.unlockedUntil == nil)
     #expect(policy.decide(observedState, now: weekend, awakeUptime: 1010) == .shielded(.schedule(.weekend)))
 }
+
+@Test("A delay ending in a free period after a config reload is dropped without an unlock")
+func delayEndingInFreePeriodDoesNotUnlock() {
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let earlyEndConfig = CurfewConfig(nightEnd: TimeOfDay(hour: 22, minute: 3))
+    let reloadedPolicy = CurfewPolicy(schedule: Schedule(config: earlyEndConfig, calendar: calendar))
+    let delayEndTime = night.addingTimeInterval(300)
+    let observedState = reloadedPolicy.observing(delayedState, now: delayEndTime, awakeUptime: 1300)
+    #expect(observedState.unlockCount == 0)
+    #expect(observedState.unlockedUntil == nil)
+    #expect(observedState.delayEndsAtUptime == nil)
+}
