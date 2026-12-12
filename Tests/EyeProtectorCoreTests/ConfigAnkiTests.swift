@@ -25,11 +25,12 @@ func ankiSettingsKept() {
     #expect(config.ankiDeck == "Spanish")
 }
 
-@Test("Replacing the cycle settings keeps the Anki settings")
+@Test("Replacing carries the cycle and Anki settings")
 func replacingKeepsAnkiSettings() {
     let base = Config(ankiEnabled: true, ankiDeck: "Spanish", ankiCardCount: 5)
     let replaced = base.replacing(
-        sessionLength: 600, breakLength: 20, warningEnabled: false, launchAtLogin: true)
+        sessionLength: 600, breakLength: 20, warningEnabled: false, launchAtLogin: true,
+        ankiEnabled: true, ankiDeck: "Spanish", ankiCardCount: 5)
     #expect(replaced.sessionLength == 600)
     #expect(replaced.breakLength == 20)
     #expect(!replaced.warningEnabled)
@@ -43,10 +44,12 @@ func replacingKeepsAnkiSettings() {
 func warningLeadClampIsNotSticky() {
     let base = Config(sessionLength: 1800, warningLead: 300)
     let shortened = base.replacing(
-        sessionLength: 120, breakLength: 30, warningEnabled: true, launchAtLogin: false)
+        sessionLength: 120, breakLength: 30, warningEnabled: true, launchAtLogin: false,
+        ankiEnabled: false, ankiDeck: "", ankiCardCount: 2)
     #expect(shortened.warningLead == 120)
     let regrown = shortened.replacing(
-        sessionLength: 1800, breakLength: 30, warningEnabled: true, launchAtLogin: false)
+        sessionLength: 1800, breakLength: 30, warningEnabled: true, launchAtLogin: false,
+        ankiEnabled: false, ankiDeck: "", ankiCardCount: 2)
     #expect(regrown.warningLead == 300)
 }
 
@@ -63,4 +66,20 @@ func requestedWarningLeadIsBounded() {
     #expect(Config(warningLead: .nan).requestedWarningLead == Config.defaultWarningLead)
     #expect(Config(warningLead: 1e9).requestedWarningLead == Config.sessionBounds.upperBound)
     #expect(Config(warningLead: -5).requestedWarningLead == 0)
+}
+
+@Test("Replacing can change the Anki settings")
+func replacingChangesAnkiSettings() {
+    let replaced = Config().replacing(
+        sessionLength: 600,
+        breakLength: 30,
+        warningEnabled: true,
+        launchAtLogin: false,
+        ankiEnabled: true,
+        ankiDeck: "French",
+        ankiCardCount: 7
+    )
+    #expect(replaced.ankiEnabled)
+    #expect(replaced.ankiDeck == "French")
+    #expect(replaced.ankiCardCount == 7)
 }

@@ -1,5 +1,7 @@
+import AnkiCore
 import AppKit
 import EyeProtectorCore
+import os
 import ShieldUI
 
 /// The adapter between the pure `CycleEngine` and the machine: it supplies the
@@ -13,6 +15,9 @@ final class CycleController {
     private let store: SettingsStore
     private let hud = WarningHUD()
     private let nets: SafetyNets
+
+    private nonisolated static let logger = Logger(subsystem: "eye-protector", category: "anki")
+    private static let ankiClient = AnkiConnectClient(transport: URLSessionAnkiTransport())
 
     private var ticker: Timer?
     private var deadMan: Timer?
@@ -39,7 +44,25 @@ final class CycleController {
             counters: store.loadCounters()
         )
 
-        overlay.model.onStart = { [weak self] in self?.send(.startPressed) }
+        let ankiClient = Self.ankiClient
+        let ankiQueue = AnkiWriteQueue(client: ankiClient) { failure in
+            Self.logger.error("Anki write failed: \(String(describing: failure))")
+        }
+        let review = FlashcardReviewModel(
+            loadCards: { deck, count in
+                await loadFlashcards(client: ankiClient, deck: deck, count: count)
+            },
+            submitAnswer: { answer in ankiQueue.enqueueAnswer(answer) },
+            syncAnki: { ankiQueue.enqueueSync() },
+            startSession: { [weak self] in self?.send(.startPressed) }
+        )
+        overlay.model.review = review
+        overlay.model.onStart = { [weak self] in
+            guard let self else { return }
+            let config = engine.config
+            review.begin(isEnabled: config.ankiEnabled, deck: config.ankiDeck, count: config.ankiCardCount)
+            if review.phase != .idle { overlay.makeMainWindowKey() }
+        }
         // Both of these fire only after the retype challenge has been
         // completed; the Overlay owns that interaction.
         overlay.model.onSkip = { [weak self] in self?.send(.escapeCompleted) }

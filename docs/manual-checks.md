@@ -92,6 +92,20 @@ shut down. All three are deliberate — ADR 0004.
       toggle refuses and shows an error, that is the ad-hoc signing limitation
       in ADR 0001 — fall back to a LaunchAgent plist
 
+## Anki flashcards
+
+- [ ] Anki off in Settings: Start session begins the session at once
+- [ ] Anki on, Anki app closed: "Loading cards…" for up to 3 s, then the session starts
+- [ ] Anki on, deck with no due cards: session starts at once
+- [ ] Anki on, due cards: card shows readable on dark, progress "1/2", Space reveals, keys 1–4 grade
+- [ ] Each grade shows in Anki right after it is given; the session starts after the last card
+- [ ] Quit from the other display mid-review: grades already given are in Anki
+- [ ] A card with a remote image or link: nothing loads, clicking does nothing
+- [ ] Double-clicking Start while loading does not start twice
+- [ ] Two displays: review only on the main display
+- [ ] Anki not responding: the UI stays responsive, no watchdog kill
+- [ ] Other display during loading or review: hint text, Start, Settings and Quit disabled; clicking it does not break Space/1-4 on the main display
+
 ## Safety nets
 
 - [ ] With the dead-man's switch temporarily shortened, a Break that never

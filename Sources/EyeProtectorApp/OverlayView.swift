@@ -1,3 +1,4 @@
+import AnkiCore
 import ShieldUI
 import SwiftUI
 
@@ -30,6 +31,8 @@ final class OverlayModel: ObservableObject {
     var settings: SettingsModel?
 
     var onStart: () -> Void = {}
+    /// Set by the controller; nil until flashcards are wired up.
+    var review: FlashcardReviewModel?
     /// Called only once a skip challenge has been typed out in full.
     var onSkip: () -> Void = {}
     /// Called only once a quit challenge has been typed out in full.
@@ -75,6 +78,8 @@ final class OverlayModel: ObservableObject {
 
 struct OverlayView: View {
     @ObservedObject var model: OverlayModel
+    /// Only the main display's window shows the flashcard review.
+    var isMainDisplay = false
 
     var body: some View {
         ZStack {
@@ -87,13 +92,25 @@ struct OverlayView: View {
             } else {
                 switch model.phase {
                 case .idle:
-                    idle
+                    if isMainDisplay, let review = model.review, review.phase == .reviewing {
+                        FlashcardReviewView(model: review)
+                    } else {
+                        idle
+                    }
                 case .break(let remaining, let escapable):
                     breakScreen(remaining: remaining, escapable: escapable)
                 }
             }
         }
         .foregroundStyle(.white)
+    }
+
+    private var isReviewActive: Bool {
+        model.review.map { $0.phase != .idle } ?? false
+    }
+
+    private var isLoadingCards: Bool {
+        model.review?.phase == .loading
     }
 
     private var idle: some View {
@@ -103,7 +120,7 @@ struct OverlayView: View {
                 .foregroundStyle(.secondary)
 
             Button(action: model.onStart) {
-                Text("Start session")
+                Text(isLoadingCards ? "Loading cards…" : "Start session")
                     .font(.system(size: 20, weight: .medium))
                     .padding(.horizontal, 36)
                     .padding(.vertical, 14)
@@ -111,6 +128,13 @@ struct OverlayView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
+            .disabled(isReviewActive)
+
+            if isReviewActive && !isMainDisplay {
+                Text("Reviewing flashcards on the main display")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+            }
 
             HStack(spacing: 18) {
                 Button {
@@ -118,13 +142,15 @@ struct OverlayView: View {
                 } label: {
                     Label("Settings", systemImage: "gearshape")
                 }
+                .disabled(isReviewActive)
                 Button("Quit", action: model.beginQuitChallenge)
+                    .disabled(isReviewActive)
             }
             .buttonStyle(.plain)
             .font(.system(size: 13))
             .foregroundStyle(.tertiary)
 
-            if model.showsSettings, let settings = model.settings {
+            if model.showsSettings, !isReviewActive, let settings = model.settings {
                 SettingsView(model: settings)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                     .foregroundStyle(.primary)

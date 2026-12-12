@@ -50,12 +50,15 @@ public struct Config: Equatable, Sendable {
         self.ankiCardCount = ankiCardCount.clamped(to: Self.ankiCardCountBounds)
     }
 
-    /// A copy with the cycle settings replaced and every other setting kept.
+    /// A copy with the cycle and Anki settings replaced.
     public func replacing(
         sessionLength: TimeInterval,
         breakLength: TimeInterval,
         warningEnabled: Bool,
-        launchAtLogin: Bool
+        launchAtLogin: Bool,
+        ankiEnabled: Bool,
+        ankiDeck: String,
+        ankiCardCount: Int
     ) -> Config {
         Config(
             sessionLength: sessionLength,
