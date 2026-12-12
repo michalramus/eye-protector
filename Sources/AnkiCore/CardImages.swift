@@ -133,9 +133,19 @@ private func makeMediaFilename(fromSource rawSource: Substring) -> String? {
         .trimmingCharacters(in: .whitespacesAndNewlines)
     guard !decodedSource.isEmpty, !decodedSource.hasPrefix("//") else { return nil }
     guard decodedSource.firstMatch(of: /^[a-zA-Z][a-zA-Z0-9+.\-]*:/) == nil else { return nil }
-    let filename = decodedSource.removingPercentEncoding ?? decodedSource
-    guard !filename.isEmpty, !filename.contains("/"), !filename.contains("\\") else { return nil }
-    return filename
+    return isPlainFilename(decodedSource) ? decodedSource : nil
+}
+
+/// The filename with percent escapes decoded, or nil when that changes nothing or is not a plain filename.
+func makePercentDecodedFilename(_ filename: String) -> String? {
+    guard let decodedFilename = filename.removingPercentEncoding, decodedFilename != filename else { return nil }
+    return isPlainFilename(decodedFilename) ? decodedFilename : nil
+}
+
+/// True for a non-empty name without path separators or control characters.
+private func isPlainFilename(_ filename: String) -> Bool {
+    !filename.isEmpty && !filename.contains("/") && !filename.contains("\\")
+        && !filename.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7F }
 }
 
 /// Replaces the named and numeric character references that appear in attribute values.

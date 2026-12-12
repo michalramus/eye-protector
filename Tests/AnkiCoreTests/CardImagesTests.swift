@@ -23,10 +23,16 @@ func skipsNonLocalSources() {
     #expect(findLocalImageFilenames(in: html).isEmpty)
 }
 
-@Test("Decodes percent escapes and HTML entities in filenames")
+@Test("Decodes HTML entities in filenames but keeps percent escapes")
 func decodesFilenames() {
-    let html = #"<img src="my%20cat.png"><img src="a&amp;b.png"><img src="caf&#233;.png"><img src="x&#x41;.png">"#
-    #expect(findLocalImageFilenames(in: html) == ["my cat.png", "a&b.png", "café.png", "xA.png"])
+    let html = #"<img src="a%41.png"><img src="a&amp;b.png"><img src="caf&#233;.png"><img src="x&#x41;.png">"#
+    #expect(findLocalImageFilenames(in: html) == ["a%41.png", "a&b.png", "café.png", "xA.png"])
+}
+
+@Test("Filenames with control characters are rejected")
+func rejectsControlCharacters() {
+    let html = #"<img src="a&#0;.png"><img src="b&#127;.png"><img src="c&#10;.png">"#
+    #expect(findLocalImageFilenames(in: html).isEmpty)
 }
 
 @Test("Replaces a fetched image src with a data URI")
@@ -56,10 +62,11 @@ func leavesUnresolvedImages() {
     #expect(inlineImages(in: html, imageData: imageData) == html)
 }
 
-@Test("Inlines every occurrence, matching encoded names and single quotes")
+@Test("Inlines every occurrence, matching single quotes and unquoted values")
 func inlinesAllOccurrences() {
-    let html = #"<img src='my%20cat.gif'><img src=my%20cat.gif><img src="my cat.gif">"#
-    let inlinedHtml = inlineImages(in: html, imageData: ["my cat.gif": Data("hi".utf8)])
+    let html = #"<img src='my cat.gif'><img src=my%20cat.gif><img src="my cat.gif">"#
+    let imageData = ["my cat.gif": Data("hi".utf8), "my%20cat.gif": Data("hi".utf8)]
+    let inlinedHtml = inlineImages(in: html, imageData: imageData)
     let dataUri = #""data:image/gif;base64,aGk=""#
     #expect(inlinedHtml == "<img src=\(dataUri)><img src=\(dataUri)><img src=\(dataUri)>")
 }
