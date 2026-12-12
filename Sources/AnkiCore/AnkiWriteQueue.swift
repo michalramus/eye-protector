@@ -1,5 +1,5 @@
 /// Sends grades and syncs to Anki one after another, off the caller's thread.
-/// A sync is skipped after an answer failed because Anki was unreachable or the call was cancelled.
+/// A sync is skipped when the latest answer failed because Anki was unreachable or the call was cancelled.
 public final class AnkiWriteQueue: Sendable {
     private enum Command: Sendable {
         case answer(AnkiAnswer)
@@ -19,10 +19,11 @@ public final class AnkiWriteQueue: Sendable {
                 case .answer(let answer):
                     do {
                         try await client.answerCards([answer])
+                        isAnkiUnreachable = false
                     } catch {
                         let failure = error as? AnkiError ?? .transport
                         onFailure(failure)
-                        if failure == .transport || failure == .cancelled { isAnkiUnreachable = true }
+                        isAnkiUnreachable = failure == .transport || failure == .cancelled
                     }
                 case .sync:
                     if isAnkiUnreachable {

@@ -118,3 +118,17 @@ func queueSkipIsOneShot() async {
 
     #expect(transport.requestBodies.compactMap(readAction) == ["answerCards", "answerCards", "sync"])
 }
+
+@Test("An early transport failure does not skip sync after a later success")
+func queueSyncsAfterLaterSuccess() async {
+    struct Refused: Error {}
+    let log = FailureLog()
+    let (queue, transport) = makeQueue(replies: [.failure(Refused()), recordedReply, okReply], log: log)
+
+    queue.enqueueAnswer(AnkiAnswer(cardId: 1, ease: 3))
+    queue.enqueueAnswer(AnkiAnswer(cardId: 2, ease: 3))
+    queue.enqueueSync()
+    await queue.finish()
+
+    #expect(transport.requestBodies.compactMap(readAction) == ["answerCards", "answerCards", "sync"])
+}
