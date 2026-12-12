@@ -42,8 +42,11 @@ final class SettingsModel: ObservableObject {
     }
 
     private var isSyncing = false
+    /// Latest config from the controller; the source of the settings this view has no control for.
+    private var latestConfig: Config
 
     init(config: Config) {
+        latestConfig = config
         sessionMinutes = Self.minutes(config.sessionLength)
         breakSeconds = Self.seconds(config.breakLength)
         warningEnabled = config.warningEnabled
@@ -65,6 +68,7 @@ final class SettingsModel: ObservableObject {
     func sync(config: Config, counters: Counters) {
         isSyncing = true
         defer { isSyncing = false }
+        latestConfig = config
 
         let minutes = Self.minutes(config.sessionLength)
         if sessionMinutes != minutes { sessionMinutes = minutes }
@@ -86,7 +90,7 @@ final class SettingsModel: ObservableObject {
     private func pushConfig() {
         guard !isSyncing else { return }
         onConfigChange(
-            Config(
+            latestConfig.replacing(
                 sessionLength: TimeInterval(sessionMinutes) * 60,
                 breakLength: TimeInterval(breakSeconds),
                 warningEnabled: warningEnabled,

@@ -9,36 +9,73 @@ public struct Config: Equatable, Sendable {
     public static let sessionBounds: ClosedRange<TimeInterval> = 60...(180 * 60)
     public static let breakBounds: ClosedRange<TimeInterval> = 5...600
     public static let defaultWarningLead: TimeInterval = 30
+    public static let ankiCardCountBounds: ClosedRange<Int> = 1...10
 
     public let sessionLength: TimeInterval
     public let breakLength: TimeInterval
-    /// How long before a Session ends the Warning appears. Clamped to the
-    /// Session length so it can never fall before the Session began.
-    public let warningLead: TimeInterval
+    /// The Warning lead as asked for, before clamping to the Session length.
+    public let requestedWarningLead: TimeInterval
     public let warningEnabled: Bool
     public let launchAtLogin: Bool
+    public let ankiEnabled: Bool
+    /// Empty means cards from every deck.
+    public let ankiDeck: String
+    public let ankiCardCount: Int
+
+    /// How long before a Session ends the Warning appears. Clamped to the
+    /// Session length so it can never fall before the Session began.
+    public var warningLead: TimeInterval {
+        min(max(0, requestedWarningLead), sessionLength)
+    }
 
     public init(
         sessionLength: TimeInterval = 30 * 60,
         breakLength: TimeInterval = 30,
         warningLead: TimeInterval = Config.defaultWarningLead,
         warningEnabled: Bool = true,
-        launchAtLogin: Bool = false
+        launchAtLogin: Bool = false,
+        ankiEnabled: Bool = false,
+        ankiDeck: String = "",
+        ankiCardCount: Int = 2
     ) {
-        let session = sessionLength.clamped(to: Self.sessionBounds)
-        self.sessionLength = session
+        self.sessionLength = sessionLength.clamped(to: Self.sessionBounds)
         self.breakLength = breakLength.clamped(to: Self.breakBounds)
-        self.warningLead = min(max(0, warningLead), session)
+        self.requestedWarningLead = warningLead.isFinite
+            ? warningLead.clamped(to: 0...Self.sessionBounds.upperBound)
+            : Self.defaultWarningLead
         self.warningEnabled = warningEnabled
         self.launchAtLogin = launchAtLogin
+        self.ankiEnabled = ankiEnabled
+        self.ankiDeck = ankiDeck
+        self.ankiCardCount = ankiCardCount.clamped(to: Self.ankiCardCountBounds)
+    }
+
+    /// A copy with the cycle settings replaced and every other setting kept.
+    public func replacing(
+        sessionLength: TimeInterval,
+        breakLength: TimeInterval,
+        warningEnabled: Bool,
+        launchAtLogin: Bool
+    ) -> Config {
+        Config(
+            sessionLength: sessionLength,
+            breakLength: breakLength,
+            warningLead: requestedWarningLead,
+            warningEnabled: warningEnabled,
+            launchAtLogin: launchAtLogin,
+            ankiEnabled: ankiEnabled,
+            ankiDeck: ankiDeck,
+            ankiCardCount: ankiCardCount
+        )
     }
 
     public static let `default` = Config()
 }
 
-extension TimeInterval {
-    func clamped(to range: ClosedRange<TimeInterval>) -> TimeInterval {
-        guard !isNaN else { return range.lowerBound }
+extension Comparable {
+    func clamped(to range: ClosedRange<Self>) -> Self {
+        // A NaN is not equal to itself and falls to the lower bound.
+        guard self == self else { return range.lowerBound }
         return Swift.min(Swift.max(self, range.lowerBound), range.upperBound)
     }
 }

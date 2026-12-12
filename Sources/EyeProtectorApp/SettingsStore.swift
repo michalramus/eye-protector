@@ -12,6 +12,9 @@ final class SettingsStore {
         static let warningLead = "warningLead"
         static let warningEnabled = "warningEnabled"
         static let launchAtLogin = "launchAtLogin"
+        static let ankiEnabled = "ankiEnabled"
+        static let ankiDeck = "ankiDeck"
+        static let ankiCardCount = "ankiCardCount"
         static let countersDay = "countersDay"
         static let sessionsToday = "sessionsToday"
         static let escapesToday = "escapesToday"
@@ -36,15 +39,23 @@ final class SettingsStore {
                 warningEnabled: defaults.object(forKey: Key.warningEnabled) as? Bool
                     ?? fallback.warningEnabled,
                 launchAtLogin: defaults.object(forKey: Key.launchAtLogin) as? Bool
-                    ?? fallback.launchAtLogin
+                    ?? fallback.launchAtLogin,
+                ankiEnabled: defaults.object(forKey: Key.ankiEnabled) as? Bool
+                    ?? fallback.ankiEnabled,
+                ankiDeck: defaults.string(forKey: Key.ankiDeck) ?? fallback.ankiDeck,
+                ankiCardCount: defaults.object(forKey: Key.ankiCardCount) as? Int
+                    ?? fallback.ankiCardCount
             )
         }
         set {
             defaults.set(newValue.sessionLength, forKey: Key.sessionLength)
             defaults.set(newValue.breakLength, forKey: Key.breakLength)
-            defaults.set(newValue.warningLead, forKey: Key.warningLead)
+            defaults.set(newValue.requestedWarningLead, forKey: Key.warningLead)
             defaults.set(newValue.warningEnabled, forKey: Key.warningEnabled)
             defaults.set(newValue.launchAtLogin, forKey: Key.launchAtLogin)
+            defaults.set(newValue.ankiEnabled, forKey: Key.ankiEnabled)
+            defaults.set(newValue.ankiDeck, forKey: Key.ankiDeck)
+            defaults.set(newValue.ankiCardCount, forKey: Key.ankiCardCount)
         }
     }
 
