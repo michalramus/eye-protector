@@ -1,0 +1,46 @@
+import Foundation
+import Testing
+
+@testable import CurfewCore
+
+private let nightShield = ShieldDecision.shielded(.schedule(.night))
+private let clearDecision = ShieldDecision.clear(nextRise: nil)
+
+@Test("Delaying counts as the shield being up")
+func delayingIsShieldUp() {
+    #expect(ShieldDecision.delaying(remaining: 10).isShieldUp)
+    #expect(nightShield.isShieldUp)
+    #expect(!clearDecision.isShieldUp)
+    #expect(!ShieldDecision.warning(raisesAt: Date()).isShieldUp)
+}
+
+@Test("The shield rising is announced with its reason")
+func announcesShieldUp() {
+    #expect(ShieldDecision.announcement(from: clearDecision, to: nightShield) == "shield up (night)")
+    #expect(ShieldDecision.announcement(from: nil, to: nightShield) == "shield up (night)")
+}
+
+@Test("A delay starting is announced and is not a shield change")
+func announcesDelayStart() {
+    #expect(ShieldDecision.announcement(from: nightShield, to: .delaying(remaining: 300)) == "delay started")
+}
+
+@Test("A delay counting down says nothing")
+func staysQuietWhileDelaying() {
+    #expect(ShieldDecision.announcement(from: .delaying(remaining: 5), to: .delaying(remaining: 4)) == nil)
+}
+
+@Test("The shield going down after a delay is announced once")
+func announcesShieldDownAfterDelay() {
+    #expect(ShieldDecision.announcement(from: .delaying(remaining: 0), to: clearDecision) == "shield down")
+}
+
+@Test("A first look at a clear screen says nothing")
+func staysQuietOnFirstClear() {
+    #expect(ShieldDecision.announcement(from: nil, to: clearDecision) == nil)
+}
+
+@Test("Clear to warning says nothing")
+func staysQuietClearToWarning() {
+    #expect(ShieldDecision.announcement(from: clearDecision, to: .warning(raisesAt: Date())) == nil)
+}
