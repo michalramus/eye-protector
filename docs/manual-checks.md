@@ -197,7 +197,24 @@ Set it back afterwards.
 - [ ] Rebooting inside the night window lands on a shield: reboot with the
       window open and log in. Pass: the shield is up at login, with no moment
       of a usable desktop beyond the login screen itself
-- [ ] `--uninstall` leaves no jobs behind: run
+- [ ] Lockdown blocks uninstall: set `nightStart` about 1 h 50 min ahead.
+      Pass: `--status` shows `lockdown: until <night end>`, `events.log` shows
+      `config frozen until`, and `sudo curfew --uninstall` prints
+      `Uninstall is locked until …`, exits non-zero and leaves both jobs loaded
+- [ ] Lockdown ignores config edits: during it, move `nightStart` later.
+      Pass: `events.log` shows `config change ignored (lockdown)` once,
+      `--status` still shows the lockdown, the shield rises at the old time
+- [ ] A restart keeps the frozen config: during it,
+      `sudo launchctl kickstart -k system/com.michalramus.curfew.daemon`.
+      Pass: `--status` still shows the same lockdown end
+- [ ] Uninstall without the daemon still refuses: during it,
+      `sudo launchctl bootout system/com.michalramus.curfew.daemon`, then
+      `sudo curfew --uninstall`. Pass: refused with the same end time.
+      Bootstrap the daemon again afterwards
+- [ ] The lockdown ends with the blocked period: wait for `nightEnd`.
+      Pass: `events.log` shows `config unfrozen` and then the edited config
+      reloaded, `frozen-config.json` is gone, `--status` has no lockdown line
+- [ ] `--uninstall` leaves no jobs behind: outside a lockdown, run
       `sudo /Applications/Curfew.app/Contents/MacOS/Curfew --uninstall`. Pass:
       `launchctl list | grep curfew` prints nothing, `sudo launchctl list |
       grep curfew` prints nothing, both plists are gone from

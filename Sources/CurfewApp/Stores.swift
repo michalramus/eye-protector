@@ -21,14 +21,7 @@ struct StateStore: Sendable {
     }
 
     func save(_ state: CurfewState) throws {
-        let data = try CurfewCoding.encoder.encode(state)
-        // Atomic: the replacement is a rename, so a crash mid-write leaves
-        // the previous state rather than half of this one.
-        try data.write(to: URL(fileURLWithPath: path), options: [.atomic])
-        try? FileManager.default.setAttributes(
-            [.posixPermissions: 0o600],
-            ofItemAtPath: path
-        )
+        try writePrivateFile(CurfewCoding.encoder.encode(state), atPath: path)
     }
 }
 
@@ -49,6 +42,10 @@ struct ConfigStore: Sendable {
         return config
     }
 
+    func read() -> StoredFile {
+        readStoredFile(atPath: path)
+    }
+
     func modifiedAt() -> Date? {
         try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date
     }
@@ -63,6 +60,43 @@ struct ConfigStore: Sendable {
             ofItemAtPath: path
         )
     }
+}
+
+/// The config snapshot taken when a lockdown begins, owned by root.
+///
+/// Read raw: `LockdownPolicy` decides what a missing or corrupt one means.
+struct FrozenConfigStore: Sendable {
+    let path: String
+
+    func read() -> StoredFile {
+        readStoredFile(atPath: path)
+    }
+
+    func save(_ frozenConfig: FrozenConfig) throws {
+        try writePrivateFile(CurfewCoding.encoder.encode(frozenConfig), atPath: path)
+    }
+
+    func remove() throws {
+        guard FileManager.default.fileExists(atPath: path) else { return }
+        try FileManager.default.removeItem(atPath: path)
+    }
+}
+
+/// Writes a file atomically, readable only by its owner.
+/// The atomic rename means a crash mid-write leaves the previous file whole.
+private func writePrivateFile(_ data: Data, atPath path: String) throws {
+    try data.write(to: URL(fileURLWithPath: path), options: [.atomic])
+    try? FileManager.default.setAttributes(
+        [.posixPermissions: 0o600],
+        ofItemAtPath: path
+    )
+}
+
+/// Reads a whole file, telling a missing file apart from one that cannot be read.
+private func readStoredFile(atPath path: String) -> StoredFile {
+    guard FileManager.default.fileExists(atPath: path) else { return .missing }
+    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return .unreadable }
+    return .contents(data)
 }
 
 /// An append-only record of what the curfew did.

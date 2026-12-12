@@ -13,8 +13,14 @@ import Synchronization
 /// "is the shield up" has already lost.
 final class CurfewDaemon: Sendable {
     private struct Box {
+        /// The config in force: the disk config, or the frozen one during a lockdown.
         var config: CurfewConfig
+        var diskConfig: CurfewConfig
         var configModifiedAt: Date?
+        var frozenConfig: FrozenConfig?
+        /// The snapshot file may not match `frozenConfig` and needs writing or removing.
+        var isFrozenConfigFileDirty = true
+        var hasFrozenConfigWriteFailed = false
         var state: CurfewState
         var persisted: CurfewState
         var persistedAt: Date
@@ -34,6 +40,7 @@ final class CurfewDaemon: Sendable {
     private let paths: Paths
     private let stateStore: StateStore
     private let configStore: ConfigStore
+    private let frozenConfigStore: FrozenConfigStore
     private let log: EventLog
     private let supervisor: AgentSupervisor
     private let box: Mutex<Box>
@@ -42,16 +49,21 @@ final class CurfewDaemon: Sendable {
         self.paths = paths
         stateStore = StateStore(path: paths.state)
         configStore = ConfigStore(path: paths.config)
+        frozenConfigStore = FrozenConfigStore(path: paths.frozenConfig)
         log = EventLog(path: paths.events)
         supervisor = AgentSupervisor(paths: paths)
 
         let now = Date()
-        let config = configStore.load()
+        let diskConfig = configStore.load()
+        let resolution = LockdownPolicy.resolveStartupConfig(
+            frozenConfigFile: frozenConfigStore.read(), diskConfig: diskConfig, now: now)
         let state = stateStore.load(now: now)
         box = Mutex(
             Box(
-                config: config,
+                config: resolution.config,
+                diskConfig: diskConfig,
                 configModifiedAt: configStore.modifiedAt(),
+                frozenConfig: resolution.frozenConfig,
                 state: state,
                 persisted: state,
                 persistedAt: now,
@@ -85,6 +97,9 @@ final class CurfewDaemon: Sendable {
     func prepare() {
         prepareDirectories()
         log.record("daemon started (pid \(getpid()))")
+        if let frozenConfig = box.withLock({ $0.frozenConfig }) {
+            log.record("config frozen until \(LockdownPolicy.formatLockdownEnd(frozenConfig.until))")
+        }
     }
 
     /// The one-second tick on its own thread, so that a caller that has
@@ -119,6 +134,7 @@ final class CurfewDaemon: Sendable {
     private func tick(now: Date) {
         box.withLock { box in
             reloadConfigIfChanged(&box)
+            applyLockdown(&box, now: now)
 
             let policy = Self.policy(for: box.config)
             let awakeUptime = ProcessInfo.processInfo.systemUptime
@@ -137,15 +153,62 @@ final class CurfewDaemon: Sendable {
         CurfewPolicy(schedule: Schedule(config: config))
     }
 
+    /// Reads the disk config when its file changed. During a lockdown the change waits.
     private func reloadConfigIfChanged(_ box: inout Box) {
         let modified = configStore.modifiedAt()
         guard modified != box.configModifiedAt else { return }
         box.configModifiedAt = modified
 
-        let config = configStore.load()
-        guard config != box.config else { return }
-        box.config = config
-        log.record("config reloaded: night \(config.nightStart.text)-\(config.nightEnd.text)")
+        let diskConfig = configStore.load()
+        guard diskConfig != box.diskConfig else { return }
+        box.diskConfig = diskConfig
+        if let frozenConfig = box.frozenConfig, frozenConfig.config != diskConfig {
+            log.record("config change ignored (lockdown)")
+        }
+    }
+
+    /// Freezes or unfreezes the config as the lockdown begins or ends, and puts the result in force.
+    private func applyLockdown(_ box: inout Box, now: Date) {
+        let resolution = LockdownPolicy.resolveConfig(
+            frozenConfig: box.frozenConfig, inForceConfig: box.config, diskConfig: box.diskConfig, now: now)
+
+        if resolution.frozenConfig != box.frozenConfig {
+            if let frozenConfig = resolution.frozenConfig {
+                log.record("config frozen until \(LockdownPolicy.formatLockdownEnd(frozenConfig.until))")
+                // A disk edit that landed just as the lockdown began.
+                if box.frozenConfig == nil, frozenConfig.config != box.diskConfig {
+                    log.record("config change ignored (lockdown)")
+                }
+            } else {
+                log.record("config unfrozen")
+            }
+            box.frozenConfig = resolution.frozenConfig
+            box.isFrozenConfigFileDirty = true
+        }
+        persistFrozenConfigIfDirty(&box)
+
+        guard resolution.config != box.config else { return }
+        box.config = resolution.config
+        log.record("config reloaded: night \(resolution.config.nightStart.text)-\(resolution.config.nightEnd.text)")
+    }
+
+    /// Writes or removes the snapshot file, retrying on the next tick when that fails.
+    private func persistFrozenConfigIfDirty(_ box: inout Box) {
+        guard box.isFrozenConfigFileDirty else { return }
+        do {
+            if let frozenConfig = box.frozenConfig {
+                try frozenConfigStore.save(frozenConfig)
+            } else {
+                try frozenConfigStore.remove()
+            }
+            box.isFrozenConfigFileDirty = false
+            box.hasFrozenConfigWriteFailed = false
+        } catch {
+            if !box.hasFrozenConfigWriteFailed {
+                log.record("frozen config write failed: \(error)")
+            }
+            box.hasFrozenConfigWriteFailed = true
+        }
     }
 
     /// One challenge per episode of the shield being up.
@@ -255,6 +318,11 @@ final class CurfewDaemon: Sendable {
                 let decisionAfterSubmit = policy.decide(box.state, now: now, awakeUptime: awakeUptime)
                 issueOrRetireChallenge(&box, decision: decisionAfterSubmit)
                 return .submitted(outcome, status: status(box, policy: policy, decision: decisionAfterSubmit, now: now))
+            case .lockdownStatus:
+                // Resolved afresh so a lockdown that ended or extended since the tick is seen.
+                let resolution = LockdownPolicy.resolveConfig(
+                    frozenConfig: box.frozenConfig, inForceConfig: box.config, diskConfig: box.diskConfig, now: now)
+                return .lockdown(until: resolution.frozenConfig?.until)
             }
         }
     }
@@ -268,7 +336,8 @@ final class CurfewDaemon: Sendable {
         let period = policy.schedule.period(at: now)
         let grace = policy.schedule.grace(for: period)
         let journalDirectory = resolveJournalDirectory(box.config)
-        let hasSaveFailed = box.isUnlockSaveFailing || box.hasStateWriteFailed
+        let hasSaveFailed = box.isUnlockSaveFailing || box.hasStateWriteFailed || box.hasFrozenConfigWriteFailed
+        let lockdownUntil = box.frozenConfig?.until
 
         func makeShieldedStatus(cause: ShieldCause, challenge: String?, delayRemaining: TimeInterval?, cooldownRemaining: TimeInterval? = nil)
             -> CurfewStatus
@@ -282,6 +351,7 @@ final class CurfewDaemon: Sendable {
                 cooldownRemaining: cooldownRemaining,
                 unlockDelay: box.config.unlockDelay,
                 hasSaveFailed: hasSaveFailed,
+                lockdownUntil: lockdownUntil,
                 grace: grace,
                 unlockCount: box.state.unlockCount,
                 now: now,
@@ -304,6 +374,7 @@ final class CurfewDaemon: Sendable {
                 warning: true,
                 raisesAt: raisesAt,
                 hasSaveFailed: hasSaveFailed,
+                lockdownUntil: lockdownUntil,
                 grace: grace,
                 unlockCount: box.state.unlockCount,
                 now: now,
@@ -315,6 +386,7 @@ final class CurfewDaemon: Sendable {
                 period: period,
                 raisesAt: nextRise,
                 hasSaveFailed: hasSaveFailed,
+                lockdownUntil: lockdownUntil,
                 grace: grace,
                 unlockCount: box.state.unlockCount,
                 now: now,

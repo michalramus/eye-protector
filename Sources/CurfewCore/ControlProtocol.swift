@@ -10,6 +10,8 @@ import Foundation
 public enum CurfewRequest: Codable, Equatable, Sendable {
     case status
     case submit(text: String)
+    /// Asks when the lockdown ends, for `--uninstall`.
+    case lockdownStatus
 }
 
 /// Why the shield is up, in a form that survives the wire.
@@ -55,8 +57,11 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
     /// Seconds of awake time between a passed challenge and the unlock. Absent from an older daemon.
     public var unlockDelay: TimeInterval?
 
-    /// The daemon could not write its state file. Absent from an older daemon.
+    /// The daemon could not write its state or frozen config file. Absent from an older daemon.
     public var hasSaveFailed: Bool?
+
+    /// When the lockdown ends, present only while it runs. Absent from an older daemon.
+    public var lockdownUntil: Date?
 
     /// What one passed challenge buys right now.
     public var grace: TimeInterval
@@ -83,6 +88,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         cooldownRemaining: TimeInterval? = nil,
         unlockDelay: TimeInterval? = nil,
         hasSaveFailed: Bool? = nil,
+        lockdownUntil: Date? = nil,
         grace: TimeInterval,
         unlockCount: Int,
         now: Date,
@@ -98,6 +104,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         self.cooldownRemaining = cooldownRemaining
         self.unlockDelay = unlockDelay
         self.hasSaveFailed = hasSaveFailed
+        self.lockdownUntil = lockdownUntil
         self.grace = grace
         self.unlockCount = unlockCount
         self.now = now
@@ -132,6 +139,8 @@ public enum CurfewResponse: Codable, Equatable, Sendable {
     case status(CurfewStatus)
     /// The answer to a submit, with the status as it is after it.
     case submitted(SubmitOutcome, status: CurfewStatus)
+    /// When the lockdown ends, or nil when none is running.
+    case lockdown(until: Date?)
 }
 
 /// One JSON object per line, UTF-8, newline-terminated.

@@ -68,6 +68,8 @@ Out-of-range values are clamped, not rejected.
 
 Reloading the config does not change an unlock delay or a challenge cooldown that is already running.
 
+During a [lockdown](#lockdown) config changes wait until it ends.
+
 ## Unlock delay
 
 A passed challenge does not unlock at once. The shield stays up, the challenge
@@ -104,6 +106,46 @@ unlocks.
 - The event log has `cooldown started` and `cooldown finished`; `--status`
   prints `cooldown: mm:ss` while it runs.
 
+## Lockdown
+
+From 2 hours before the shield rises (night or weekend start) until the
+blocked stretch ends, Curfew is in lockdown. It covers the whole blocked
+period, graces and unlock delays included: an unlock does not end it. Friday
+night runs into the weekend, so a Friday lockdown lasts until Monday's shield
+fall. The 2 hours are fixed in the code, not a config field, so they cannot be
+shortened from the config file.
+
+During a lockdown:
+
+- `--uninstall` refuses and exits non-zero, saying when it ends: `Uninstall is
+  locked until Tue 11:00.` It asks the daemon. If the daemon does not answer it
+  works the window out itself from the frozen copy of the config, or from
+  `config.json` when there is none. A missing `config.json` counts as the
+  default config, as it does for the daemon. If either file exists but cannot
+  be read or does not parse, it refuses.
+- The daemon ignores every change to `config.json`. It keeps the config that
+  was in force when the lockdown began, so moving `nightStart` later cannot
+  shorten the window either, not even an edit made just before it begins. The
+  copy is saved as `frozen-config.json` in the support directory, so
+  restarting the daemon keeps it. When the lockdown ends the copy is dropped
+  and the edited config takes effect.
+- If the daemon starts and finds `frozen-config.json` unreadable, it freezes
+  the default config while either the default or the disk config is in a
+  lockdown, and writes a fresh copy. Outside any lockdown it deletes the bad
+  file. A failed write shows as a problem in `--status` and is retried every
+  second.
+- If the next lockdown begins as this one ends (less than 2 hours between
+  blocked periods), the frozen config stays in force. A schedule with no free
+  time at all, or a gap under 2 hours every day, never leaves lockdown; only
+  the ways out below undo that.
+- `--status` prints `lockdown: until <date>`.
+- The event log has `config frozen until …`, `config change ignored
+  (lockdown)` (once per change) and `config unfrozen`.
+
+This is a commitment device, not a security boundary. Root can still boot the
+daemon out and delete the plists and `frozen-config.json` by hand; see
+[Ways out](#ways-out).
+
 ## Journal
 
 With `journalDirectory` set, the shield on the main display has a "Journal"
@@ -135,8 +177,9 @@ it.
 sudo /Applications/Curfew.app/Contents/MacOS/Curfew --uninstall
 ```
 
-stops both jobs, removes both plists and deletes the state file. The config and
-the log stay behind in the support directory.
+stops both jobs, removes both plists and deletes the state file and the frozen
+config. The config and the log stay behind in the support directory. During a
+[lockdown](#lockdown) it refuses.
 
 ## Status and logs
 
@@ -158,7 +201,8 @@ None of these is hidden, because pretending would buy nothing against someone
 who knows where the process lives. Each one is deliberate and takes minutes.
 
 - `sudo launchctl bootout system/com.michalramus.curfew.daemon` ends the
-  daemon. This is also what `--uninstall` does.
+  daemon. This is also what `--uninstall` does, and it works during a
+  lockdown, as does deleting the plists by hand.
 - Recovery mode: remove the plists from there.
 - Another machine over ssh, if Remote Login is on. The shield is a window and
   a set of presentation options; it has no opinion about sshd.

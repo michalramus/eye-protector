@@ -1,3 +1,4 @@
+import CurfewCore
 import Darwin
 import Foundation
 
@@ -11,6 +12,8 @@ struct Installer: Sendable {
     enum Failure: Error, CustomStringConvertible {
         case notRoot
         case missingBinary(String)
+        case locked(until: Date)
+        case lockdownUndecidable
 
         var description: String {
             switch self {
@@ -18,6 +21,11 @@ struct Installer: Sendable {
                 "this needs root: sudo \(Paths.installedBinary) --install"
             case .missingBinary(let path):
                 "no binary at \(path)"
+            case .locked(let lockdownEnd):
+                LockdownPolicy.makeRefusalText(until: lockdownEnd)
+            case .lockdownUndecidable:
+                "cannot tell whether the lockdown is running: the daemon does not answer "
+                    + "and the config or its frozen copy cannot be read. Uninstall refused."
             }
         }
     }
@@ -56,6 +64,14 @@ struct Installer: Sendable {
 
     func uninstall() throws {
         guard geteuid() == 0 else { throw Failure.notRoot }
+        switch decideUninstall() {
+        case .allowed:
+            break
+        case .locked(let lockdownEnd):
+            throw Failure.locked(until: lockdownEnd)
+        case .undecidable:
+            throw Failure.lockdownUndecidable
+        }
 
         if let uid = AgentSupervisor.consoleUID() {
             launchctl(["bootout", "gui/\(uid)/\(Paths.agentLabel)"])
@@ -65,8 +81,21 @@ struct Installer: Sendable {
         try? FileManager.default.removeItem(atPath: paths.daemonPlist)
         try? FileManager.default.removeItem(atPath: paths.agentPlist)
         try? FileManager.default.removeItem(atPath: paths.state)
+        try? FileManager.default.removeItem(atPath: paths.frozenConfig)
 
         print("removed. \(paths.supportDirectory) kept: the config and the log are in there.")
+    }
+
+    /// Asks the daemon whether a lockdown runs, and reads the files when it does not answer.
+    private func decideUninstall() -> UninstallDecision {
+        if case .lockdown(let lockdownEnd)? = try? ControlSocketClient(path: paths.socket).send(.lockdownStatus) {
+            return lockdownEnd.map { .locked(until: $0) } ?? .allowed
+        }
+        return LockdownPolicy.decideUninstall(
+            frozenConfigFile: FrozenConfigStore(path: paths.frozenConfig).read(),
+            configFile: ConfigStore(path: paths.config).read(),
+            now: Date()
+        )
     }
 
     /// Also called by the daemon, which puts the agent plist back if it goes
