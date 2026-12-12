@@ -41,9 +41,7 @@ public struct Config: Equatable, Sendable {
         self.launchAtLogin = launchAtLogin
         self.ankiEnabled = ankiEnabled
         self.ankiDeck = ankiDeck
-        self.ankiCardCount = Swift.min(
-            Swift.max(ankiCardCount, Self.ankiCardCountBounds.lowerBound),
-            Self.ankiCardCountBounds.upperBound)
+        self.ankiCardCount = ankiCardCount.clamped(to: Self.ankiCardCountBounds)
     }
 
     /// A copy with the cycle settings replaced and every other setting kept.
@@ -66,6 +64,12 @@ public struct Config: Equatable, Sendable {
     }
 
     public static let `default` = Config()
+}
+
+extension Comparable {
+    func clamped(to range: ClosedRange<Self>) -> Self {
+        Swift.min(Swift.max(self, range.lowerBound), range.upperBound)
+    }
 }
 
 extension TimeInterval {
