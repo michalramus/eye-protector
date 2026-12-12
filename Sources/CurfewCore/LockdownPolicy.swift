@@ -133,3 +133,45 @@ extension LockdownPolicy {
         return resolution.frozenConfig.map { .locked(until: $0.until) } ?? .allowed
     }
 }
+
+extension LockdownPolicy {
+    /// Picks the config in force when the daemon starts, from the snapshot file and the disk config.
+    /// A snapshot that cannot be read freezes the default config while either config has a lockdown.
+    public static func resolveStartupConfig(
+        frozenConfigFile: StoredFile,
+        diskConfig: CurfewConfig,
+        now: Date,
+        calendar: Calendar = .current
+    ) -> ConfigResolution {
+        var frozenConfig: FrozenConfig?
+        switch frozenConfigFile {
+        case .missing:
+            break
+        case .unreadable:
+            return resolveUnreadableSnapshot(diskConfig: diskConfig, now: now, calendar: calendar)
+        case .contents(let snapshotData):
+            guard let decodedConfig = try? CurfewCoding.decoder.decode(FrozenConfig.self, from: snapshotData) else {
+                return resolveUnreadableSnapshot(diskConfig: diskConfig, now: now, calendar: calendar)
+            }
+            frozenConfig = decodedConfig
+        }
+        return resolveConfig(
+            frozenConfig: frozenConfig, inForceConfig: frozenConfig?.config ?? diskConfig, diskConfig: diskConfig,
+            now: now, calendar: calendar)
+    }
+
+    /// The default config frozen until the later of the two lockdowns, or the disk config when neither runs.
+    private static func resolveUnreadableSnapshot(
+        diskConfig: CurfewConfig,
+        now: Date,
+        calendar: Calendar
+    ) -> ConfigResolution {
+        let lockdownEnds = [CurfewConfig.default, diskConfig].compactMap {
+            LockdownPolicy(schedule: Schedule(config: $0, calendar: calendar)).getLockdownEnd(now: now)
+        }
+        guard let lockdownEnd = lockdownEnds.max() else {
+            return ConfigResolution(config: diskConfig, frozenConfig: nil)
+        }
+        return ConfigResolution(config: .default, frozenConfig: FrozenConfig(config: .default, until: lockdownEnd))
+    }
+}

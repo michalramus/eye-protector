@@ -191,3 +191,40 @@ func refusalText() {
     #expect(LockdownPolicy.makeRefusalText(until: .distantFuture)
         == "Uninstall is locked: the blocked period has no end.")
 }
+
+// MARK: - Daemon start
+
+private let earlierNightConfig = CurfewConfig(nightStart: TimeOfDay(hour: 19, minute: 0))
+
+@Test("A corrupt snapshot inside a lockdown freezes the default config, not the disk edit")
+func startupCorruptSnapshotFailsClosed() {
+    let corruptFile = StoredFile.contents(Data("{not json".utf8))
+    for frozenConfigFile in [corruptFile, .unreadable] {
+        // 17:00 is inside the earlier night's lead only; 18:00 inside the default's only.
+        #expect(LockdownPolicy.resolveStartupConfig(
+            frozenConfigFile: frozenConfigFile, diskConfig: earlierNightConfig, now: date(17, 17), calendar: calendar)
+            == ConfigResolution(config: .default, frozenConfig: FrozenConfig(config: .default, until: date(18, 11))))
+        #expect(LockdownPolicy.resolveStartupConfig(
+            frozenConfigFile: frozenConfigFile, diskConfig: laterNightConfig, now: date(17, 18), calendar: calendar)
+            == ConfigResolution(config: .default, frozenConfig: FrozenConfig(config: .default, until: date(18, 11))))
+    }
+}
+
+@Test("A corrupt snapshot outside any lockdown is dropped and the disk config applies")
+func startupCorruptSnapshotOutsideLockdown() {
+    #expect(LockdownPolicy.resolveStartupConfig(
+        frozenConfigFile: .contents(Data("{not json".utf8)), diskConfig: laterNightConfig, now: date(17, 12),
+        calendar: calendar) == ConfigResolution(config: laterNightConfig, frozenConfig: nil))
+}
+
+@Test("A restart inside the lockdown uses the snapshot, and a missing one freezes the disk config")
+func startupUsesSnapshot() throws {
+    let frozenConfig = FrozenConfig(config: .default, until: date(18, 11))
+    let snapshotFile = StoredFile.contents(try CurfewCoding.encoder.encode(frozenConfig))
+    #expect(LockdownPolicy.resolveStartupConfig(
+        frozenConfigFile: snapshotFile, diskConfig: laterNightConfig, now: date(17, 19), calendar: calendar)
+        == ConfigResolution(config: .default, frozenConfig: frozenConfig))
+    #expect(LockdownPolicy.resolveStartupConfig(
+        frozenConfigFile: .missing, diskConfig: .default, now: date(17, 19), calendar: calendar)
+        == ConfigResolution(config: .default, frozenConfig: frozenConfig))
+}
