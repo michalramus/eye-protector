@@ -107,6 +107,8 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
 public enum CurfewResponse: Codable, Equatable, Sendable {
     case status(CurfewStatus)
     case unlocked(until: Date)
+    /// The challenge was right and the unlock delay has begun.
+    case delayStarted(remaining: TimeInterval)
     case rejected(reason: String)
 }
 

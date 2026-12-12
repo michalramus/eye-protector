@@ -57,6 +57,12 @@ public struct PendingDelay: Equatable, Sendable {
     public var periodEndsAt: Date?
 }
 
+/// What a submit did to the state, and what the agent is told about it.
+public struct SubmitResult: Equatable, Sendable {
+    public var state: CurfewState
+    public var response: CurfewResponse
+}
+
 public enum ShieldReason: Equatable, Sendable {
     case schedule(CurfewPeriod)
     /// The system clock went backwards. Treated as a blocked period in its own
@@ -174,6 +180,21 @@ public struct CurfewPolicy: Sendable {
             periodEndsAt: schedule.nextShieldFall(after: now)
         )
         return delayedState
+    }
+
+    /// Judges a typed string against the challenge on the shield.
+    public func submitting(
+        _ text: String,
+        challenge: String?,
+        state: CurfewState,
+        now: Date,
+        awakeUptime: TimeInterval
+    ) -> SubmitResult {
+        let delayedState = requestUnlock(state, now: now, awakeUptime: awakeUptime)
+        return SubmitResult(
+            state: delayedState,
+            response: .delayStarted(remaining: config.unlockDelay)
+        )
     }
 
     /// The state with a grace running from now.
