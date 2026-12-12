@@ -73,7 +73,7 @@ private let laterNightConfig = CurfewConfig(nightStart: TimeOfDay(hour: 23, minu
 @Test("Entering the lockdown freezes the disk config until the lockdown ends")
 func enteringLockdownFreezesConfig() {
     let resolution = LockdownPolicy.resolveConfig(
-        frozenConfig: nil, diskConfig: .default, now: date(17, 18), calendar: calendar)
+        frozenConfig: nil, inForceConfig: .default, diskConfig: .default, now: date(17, 18), calendar: calendar)
     #expect(resolution.config == .default)
     #expect(resolution.frozenConfig == FrozenConfig(config: .default, until: date(18, 11)))
 }
@@ -83,16 +83,25 @@ func frozenConfigWinsOverDisk() {
     let frozenConfig = FrozenConfig(config: .default, until: date(18, 11))
     // 19:00 is outside the later night's lead, so only the frozen config keeps the lockdown on.
     let resolution = LockdownPolicy.resolveConfig(
-        frozenConfig: frozenConfig, diskConfig: laterNightConfig, now: date(17, 19), calendar: calendar)
+        frozenConfig: frozenConfig, inForceConfig: .default, diskConfig: laterNightConfig, now: date(17, 19), calendar: calendar)
     #expect(resolution.config == .default)
     #expect(resolution.frozenConfig == frozenConfig)
+}
+
+@Test("A disk edit landing as the lockdown begins is ignored: the config in force freezes")
+func lockdownStartFreezesConfigInForce() {
+    // 18:00 is inside the default lead but outside the later night's.
+    let resolution = LockdownPolicy.resolveConfig(
+        frozenConfig: nil, inForceConfig: .default, diskConfig: laterNightConfig, now: date(17, 18), calendar: calendar)
+    #expect(resolution == ConfigResolution(
+        config: .default, frozenConfig: FrozenConfig(config: .default, until: date(18, 11))))
 }
 
 @Test("When the lockdown ends the disk config applies and the snapshot is dropped")
 func lockdownEndUnfreezes() {
     let frozenConfig = FrozenConfig(config: .default, until: date(18, 11))
     let resolution = LockdownPolicy.resolveConfig(
-        frozenConfig: frozenConfig, diskConfig: laterNightConfig, now: date(18, 11), calendar: calendar)
+        frozenConfig: frozenConfig, inForceConfig: .default, diskConfig: laterNightConfig, now: date(18, 11), calendar: calendar)
     #expect(resolution == ConfigResolution(config: laterNightConfig, frozenConfig: nil))
 }
 
@@ -102,7 +111,7 @@ func backToBackLockdownStaysFrozen() {
     let shortGapConfig = CurfewConfig(nightStart: TimeOfDay(hour: 12, minute: 0))
     let frozenConfig = FrozenConfig(config: shortGapConfig, until: date(18, 11))
     let resolution = LockdownPolicy.resolveConfig(
-        frozenConfig: frozenConfig, diskConfig: .default, now: date(18, 11), calendar: calendar)
+        frozenConfig: frozenConfig, inForceConfig: shortGapConfig, diskConfig: .default, now: date(18, 11), calendar: calendar)
     #expect(resolution == ConfigResolution(
         config: shortGapConfig, frozenConfig: FrozenConfig(config: shortGapConfig, until: date(19, 11))))
 }

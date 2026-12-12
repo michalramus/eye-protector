@@ -56,21 +56,19 @@ public struct ConfigResolution: Equatable, Sendable {
 
 extension LockdownPolicy {
     /// Picks the config in force at `now`: the disk config, frozen while a lockdown runs.
+    /// The config in force is checked first, so a disk edit cannot dodge a lockdown that is starting.
     public static func resolveConfig(
         frozenConfig: FrozenConfig?,
+        inForceConfig: CurfewConfig,
         diskConfig: CurfewConfig,
         now: Date,
         calendar: Calendar = .current
     ) -> ConfigResolution {
-        if let frozenConfig {
-            if now < frozenConfig.until {
-                return ConfigResolution(config: frozenConfig.config, frozenConfig: frozenConfig)
-            }
-            if let extendedResolution = freeze(frozenConfig.config, now: now, calendar: calendar) {
-                return extendedResolution
-            }
+        if let frozenConfig, now < frozenConfig.until {
+            return ConfigResolution(config: frozenConfig.config, frozenConfig: frozenConfig)
         }
-        return freeze(diskConfig, now: now, calendar: calendar)
+        return freeze(frozenConfig?.config ?? inForceConfig, now: now, calendar: calendar)
+            ?? freeze(diskConfig, now: now, calendar: calendar)
             ?? ConfigResolution(config: diskConfig, frozenConfig: nil)
     }
 
@@ -120,7 +118,9 @@ extension LockdownPolicy {
         guard case .contents(let configData) = configFile,
             let diskConfig = try? CurfewCoding.decoder.decode(CurfewConfig.self, from: configData)
         else { return .undecidable }
-        let resolution = resolveConfig(frozenConfig: frozenConfig, diskConfig: diskConfig, now: now, calendar: calendar)
+        let resolution = resolveConfig(
+            frozenConfig: frozenConfig, inForceConfig: frozenConfig?.config ?? diskConfig, diskConfig: diskConfig,
+            now: now, calendar: calendar)
         return resolution.frozenConfig.map { .locked(until: $0.until) } ?? .allowed
     }
 }

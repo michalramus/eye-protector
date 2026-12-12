@@ -56,7 +56,8 @@ final class CurfewDaemon: Sendable {
         let diskConfig = configStore.load()
         let storedFrozenConfig = frozenConfigStore.load()
         let resolution = LockdownPolicy.resolveConfig(
-            frozenConfig: storedFrozenConfig, diskConfig: diskConfig, now: now)
+            frozenConfig: storedFrozenConfig, inForceConfig: storedFrozenConfig?.config ?? diskConfig,
+            diskConfig: diskConfig, now: now)
         let state = stateStore.load(now: now)
         box = Mutex(
             Box(
@@ -169,11 +170,15 @@ final class CurfewDaemon: Sendable {
     /// Freezes or unfreezes the config as the lockdown begins or ends, and puts the result in force.
     private func applyLockdown(_ box: inout Box, now: Date) {
         let resolution = LockdownPolicy.resolveConfig(
-            frozenConfig: box.frozenConfig, diskConfig: box.diskConfig, now: now)
+            frozenConfig: box.frozenConfig, inForceConfig: box.config, diskConfig: box.diskConfig, now: now)
 
         if resolution.frozenConfig != box.frozenConfig {
             if let frozenConfig = resolution.frozenConfig {
                 log.record("config frozen until \(LockdownPolicy.formatLockdownEnd(frozenConfig.until))")
+                // A disk edit that landed just as the lockdown began.
+                if box.frozenConfig == nil, frozenConfig.config != box.diskConfig {
+                    log.record("config change ignored (lockdown)")
+                }
             } else {
                 log.record("config unfrozen")
             }
@@ -315,7 +320,7 @@ final class CurfewDaemon: Sendable {
             case .lockdownStatus:
                 // Resolved afresh so a lockdown that ended or extended since the tick is seen.
                 let resolution = LockdownPolicy.resolveConfig(
-                    frozenConfig: box.frozenConfig, diskConfig: box.diskConfig, now: now)
+                    frozenConfig: box.frozenConfig, inForceConfig: box.config, diskConfig: box.diskConfig, now: now)
                 return .lockdown(until: resolution.frozenConfig?.until)
             }
         }
