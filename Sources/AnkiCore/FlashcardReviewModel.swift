@@ -45,6 +45,7 @@ public final class FlashcardReviewModel {
         phase = .loading
         loadTask = Task { [loadCards] in
             let cards = await loadCards()
+            guard !Task.isCancelled else { return }
             finishLoading(with: cards)
         }
     }
@@ -54,7 +55,18 @@ public final class FlashcardReviewModel {
         await loadTask?.value
     }
 
+    /// Leaves the review without starting a session; only grades already given are submitted.
+    public func abandon() {
+        loadTask?.cancel()
+        loadTask = nil
+        let givenAnswers = session?.answers ?? []
+        session = nil
+        phase = .idle
+        if !givenAnswers.isEmpty { submitAnswers(givenAnswers) }
+    }
+
     private func finishLoading(with cards: [AnkiCard]) {
+        guard phase == .loading else { return }
         guard !cards.isEmpty else {
             phase = .idle
             startSession()

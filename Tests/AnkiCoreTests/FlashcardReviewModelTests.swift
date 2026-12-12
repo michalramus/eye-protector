@@ -104,3 +104,62 @@ func doubleBeginIgnored() async {
     #expect(recorder.startCount == 0)
     #expect(model.phase == .reviewing)
 }
+
+@Test("Abandoning mid-review submits only the grades already given, without starting")
+@MainActor
+func abandonSubmitsGivenGrades() async {
+    let recorder = Recorder()
+    let model = makeModel(cards: sampleCards, recorder: recorder)
+    model.begin(isEnabled: true)
+    await model.waitForLoad()
+    model.revealAnswer()
+    model.grade(ease: 4)
+
+    model.abandon()
+
+    #expect(recorder.submittedBatches == [[AnkiAnswer(cardId: 1, ease: 4)]])
+    #expect(recorder.startCount == 0)
+    #expect(model.phase == .idle)
+    #expect(model.session == nil)
+    model.grade(ease: 3)
+    #expect(recorder.submittedBatches.count == 1)
+}
+
+@Test("Abandoning before any grade submits nothing")
+@MainActor
+func abandonWithoutGradesSubmitsNothing() async {
+    let recorder = Recorder()
+    let model = makeModel(cards: sampleCards, recorder: recorder)
+    model.begin(isEnabled: true)
+    await model.waitForLoad()
+
+    model.abandon()
+
+    #expect(recorder.submittedBatches.isEmpty)
+    #expect(model.phase == .idle)
+}
+
+@Test("Abandoning while loading drops the late result")
+@MainActor
+func abandonWhileLoadingDropsResult() async {
+    let recorder = Recorder()
+    let (gate, release) = AsyncStream<Void>.makeStream()
+    let model = FlashcardReviewModel(
+        loadCards: {
+            for await _ in gate { break }
+            return sampleCards
+        },
+        submitAnswers: { recorder.submittedBatches.append($0) },
+        startSession: { recorder.startCount += 1 }
+    )
+    model.begin(isEnabled: true)
+
+    model.abandon()
+    release.yield()
+    await model.waitForLoad()
+
+    #expect(model.phase == .idle)
+    #expect(model.session == nil)
+    #expect(recorder.startCount == 0)
+    #expect(recorder.submittedBatches.isEmpty)
+}
