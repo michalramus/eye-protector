@@ -328,3 +328,39 @@ func uninstallRefusesRejectedConfig() {
         frozenConfigFile: .missing, configFile: makeConfigFile(allBlockedConfig), now: date(17, 12),
         calendar: calendar) == .configRejected)
 }
+
+// MARK: - Snapshot with no end
+
+private let unendingSnapshot = FrozenConfig(config: allBlockedConfig, until: .distantFuture)
+
+@Test("A snapshot that never ends is dropped at startup")
+func startupDropsUnendingSnapshot() throws {
+    let snapshotFile = StoredFile.contents(try CurfewCoding.encoder.encode(unendingSnapshot))
+    #expect(LockdownPolicy.resolveStartupConfig(
+        frozenConfigFile: snapshotFile, diskConfig: .default, now: date(17, 12), calendar: calendar)
+        == ConfigResolution(config: .default, frozenConfig: nil))
+}
+
+@Test("A snapshot that never ends is dropped while the daemon runs")
+func resolveDropsUnendingSnapshot() {
+    #expect(LockdownPolicy.resolveConfig(
+        frozenConfig: unendingSnapshot, inForceConfig: allBlockedConfig, diskConfig: .default, now: date(17, 12),
+        calendar: calendar) == ConfigResolution(config: .default, frozenConfig: nil))
+}
+
+@Test("A snapshot that never ends does not lock uninstall")
+func uninstallDropsUnendingSnapshot() throws {
+    let snapshotFile = StoredFile.contents(try CurfewCoding.encoder.encode(unendingSnapshot))
+    #expect(LockdownPolicy.decideUninstall(
+        frozenConfigFile: snapshotFile, configFile: makeConfigFile(.default), now: date(17, 12), calendar: calendar)
+        == .allowed)
+}
+
+@Test("Only a snapshot file that never ends counts as unending")
+func detectsUnendingSnapshotFile() throws {
+    #expect(LockdownPolicy.isUnendingSnapshot(.contents(try CurfewCoding.encoder.encode(unendingSnapshot))))
+    #expect(!LockdownPolicy.isUnendingSnapshot(
+        .contents(try CurfewCoding.encoder.encode(FrozenConfig(config: .default, until: date(18, 11))))))
+    #expect(!LockdownPolicy.isUnendingSnapshot(.missing))
+    #expect(!LockdownPolicy.isUnendingSnapshot(.contents(Data("{not json".utf8))))
+}

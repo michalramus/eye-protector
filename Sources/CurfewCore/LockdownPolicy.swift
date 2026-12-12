@@ -102,6 +102,16 @@ extension LockdownPolicy {
     }
 }
 
+extension LockdownPolicy {
+    /// Whether a snapshot file holds a lockdown that never ends.
+    public static func isUnendingSnapshot(_ frozenConfigFile: StoredFile) -> Bool {
+        guard case .contents(let snapshotData) = frozenConfigFile,
+            let frozenConfig = try? CurfewCoding.decoder.decode(FrozenConfig.self, from: snapshotData)
+        else { return false }
+        return frozenConfig.until == .distantFuture
+    }
+}
+
 /// The config held fixed during a lockdown, and when the lockdown ends.
 public struct FrozenConfig: Codable, Equatable, Sendable {
     public var config: CurfewConfig
@@ -129,12 +139,19 @@ extension LockdownPolicy {
         now: Date,
         calendar: Calendar = .current
     ) -> ConfigResolution {
-        if let frozenConfig, now < frozenConfig.until {
-            return ConfigResolution(config: frozenConfig.config, frozenConfig: frozenConfig)
+        let endingFrozenConfig = discardUnending(frozenConfig)
+        if let endingFrozenConfig, now < endingFrozenConfig.until {
+            return ConfigResolution(config: endingFrozenConfig.config, frozenConfig: endingFrozenConfig)
         }
-        return freeze(frozenConfig?.config ?? inForceConfig, now: now, calendar: calendar)
+        let baseConfig = endingFrozenConfig?.config ?? (frozenConfig == nil ? inForceConfig : diskConfig)
+        return freeze(baseConfig, now: now, calendar: calendar)
             ?? freeze(diskConfig, now: now, calendar: calendar)
             ?? ConfigResolution(config: diskConfig, frozenConfig: nil)
+    }
+
+    /// A snapshot with no end is dropped: it comes from a config that blocks every day.
+    private static func discardUnending(_ frozenConfig: FrozenConfig?) -> FrozenConfig? {
+        frozenConfig?.until == .distantFuture ? nil : frozenConfig
     }
 
     /// The config frozen until its lockdown ends, or nil when it has no lockdown at `now`.
@@ -180,7 +197,7 @@ extension LockdownPolicy {
             guard let decodedConfig = try? CurfewCoding.decoder.decode(FrozenConfig.self, from: snapshotData) else {
                 return .undecidable
             }
-            frozenConfig = decodedConfig
+            frozenConfig = discardUnending(decodedConfig)
         }
         let diskConfig: CurfewConfig
         switch acceptConfigFile(configFile, now: now, calendar: calendar) {
@@ -214,7 +231,7 @@ extension LockdownPolicy {
             guard let decodedConfig = try? CurfewCoding.decoder.decode(FrozenConfig.self, from: snapshotData) else {
                 return resolveUnreadableSnapshot(diskConfig: diskConfig, now: now, calendar: calendar)
             }
-            frozenConfig = decodedConfig
+            frozenConfig = discardUnending(decodedConfig)
         }
         return resolveConfig(
             frozenConfig: frozenConfig, inForceConfig: frozenConfig?.config ?? diskConfig, diskConfig: diskConfig,
