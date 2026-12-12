@@ -47,11 +47,11 @@ extension CurfewStatus {
             if delayRemaining != nil {
                 return Self.countingDownDetail
             }
-            let buys = "buys \(Int(grace / 60)) minutes. Bought so far: \(unlockCount)."
-            guard unlockDelay > 0 else { return "Typing the string below " + buys }
-            let wait = unlockDelay.truncatingRemainder(dividingBy: 60) == 0
+            let graceMinutesText = "buys \(Int(grace / 60)) minutes. Bought so far: \(unlockCount)."
+            guard unlockDelay > 0 else { return "Typing the string below " + graceMinutesText }
+            let delayText = unlockDelay.truncatingRemainder(dividingBy: 60) == 0
                 ? "\(Int(unlockDelay / 60))-minute" : "\(Int(unlockDelay))-second"
-            return "Typing the string below starts a \(wait) countdown, then " + buys
+            return "Typing the string below starts a \(delayText) countdown, then " + graceMinutesText
         }
     }
 }
