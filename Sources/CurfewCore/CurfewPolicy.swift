@@ -190,6 +190,9 @@ public struct CurfewPolicy: Sendable {
         now: Date,
         awakeUptime: TimeInterval
     ) -> SubmitResult {
+        if state.pendingDelay != nil {
+            return SubmitResult(state: state, response: .rejected(reason: "An unlock is already counting down."))
+        }
         guard let challenge, challenge == text else {
             return SubmitResult(state: state, response: .rejected(reason: "That is not the string on the screen."))
         }

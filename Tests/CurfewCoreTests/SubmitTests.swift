@@ -33,3 +33,12 @@ func wrongStringRejected() {
     #expect(result.response == .rejected(reason: "That is not the string on the screen."))
     #expect(result.state == nightState())
 }
+
+@Test("A submit while the delay runs is rejected and the delay is untouched")
+func submitDuringDelayRejected() {
+    let delayedState = policy.submitting("abc", challenge: "abc", state: nightState(), now: night, awakeUptime: 1000).state
+    let result = policy.submitting("abc", challenge: "abc", state: delayedState, now: night, awakeUptime: 1100)
+    #expect(result.response == .rejected(reason: "An unlock is already counting down."))
+    #expect(result.state == delayedState)
+    #expect(result.state.pendingDelay == delayedState.pendingDelay)
+}
