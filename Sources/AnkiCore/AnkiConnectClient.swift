@@ -1,0 +1,36 @@
+import Foundation
+
+/// Sends one raw AnkiConnect request body and returns the raw response body.
+public protocol AnkiTransport: Sendable {
+    func send(_ body: Data) async throws -> Data
+}
+
+/// Typed client for the AnkiConnect actions the flashcard flow needs.
+public struct AnkiConnectClient: Sendable {
+    private let transport: any AnkiTransport
+
+    public init(transport: any AnkiTransport) {
+        self.transport = transport
+    }
+
+    /// Ids of the due cards in the deck; an empty deck name means all decks.
+    public func findCards(deck: String) async throws -> [Int] {
+        try await call("findCards", params: ["query": Self.makeDueQuery(deck: deck)])
+    }
+
+    private static func makeDueQuery(deck: String) -> String {
+        "deck:\"\(deck)\" is:due"
+    }
+
+    private func call<Result: Decodable>(_ action: String, params: [String: Any]) async throws -> Result {
+        let body = try JSONSerialization.data(
+            withJSONObject: ["action": action, "version": 6, "params": params] as [String: Any]
+        )
+        let reply = try await transport.send(body)
+        return try JSONDecoder().decode(Reply<Result>.self, from: reply).result
+    }
+
+    private struct Reply<Result: Decodable>: Decodable {
+        let result: Result
+    }
+}
