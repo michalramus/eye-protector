@@ -69,3 +69,28 @@ func uniqueAndStrict() {
     let html = #"<img src="a.png"><img src="a.png"><img data-src="b.png"><script src="c.js"></script>"#
     #expect(findLocalImageFilenames(in: html) == ["a.png"])
 }
+
+@Test("An img tag may hold > inside an attribute value")
+func findsSourceAfterGreaterThan() {
+    #expect(findLocalImageFilenames(in: #"<img alt="a>b" src="y.png">"#) == ["y.png"])
+}
+
+@Test("A src= inside another attribute value is ignored")
+func ignoresSourceInsideValue() {
+    let html = #"<img alt="see src=x.png" src="y.png"><img title='src="z.png"'>"#
+    #expect(findLocalImageFilenames(in: html) == ["y.png"])
+}
+
+@Test("An unquoted src does not swallow a self-closing slash")
+func unquotedSourceBeforeSlash() {
+    #expect(findLocalImageFilenames(in: "<img src=cat.png/>") == ["cat.png"])
+    let inlinedHtml = inlineImages(in: "<img src=cat.png/>", imageData: ["cat.png": Data("hi".utf8)])
+    #expect(inlinedHtml == #"<img src="data:image/png;base64,aGk="/>"#)
+}
+
+@Test("Only the real src attribute is rewritten")
+func rewritesOnlyRealSource() {
+    let html = #"<img alt="see src=x.png" src="x.png">"#
+    let inlinedHtml = inlineImages(in: html, imageData: ["x.png": Data("hi".utf8)])
+    #expect(inlinedHtml == #"<img alt="see src=x.png" src="data:image/png;base64,aGk=">"#)
+}

@@ -3,8 +3,10 @@ import Foundation
 /// Unique media filenames that `<img src>` tags in the card HTML point at, in order of appearance.
 public func findLocalImageFilenames(in html: String) -> [String] {
     var imageFilenames: [String] = []
-    for match in html.matches(of: makeImageSourcePattern()) {
-        guard let filename = makeMediaFilename(fromSource: pickSource(from: match.output)) else { continue }
+    for match in html.matches(of: makeImageTagPattern()) {
+        guard let sourceAttribute = findSourceAttribute(inTag: html[match.range]),
+            let filename = makeMediaFilename(fromSource: sourceAttribute.rawValue)
+        else { continue }
         if !imageFilenames.contains(filename) { imageFilenames.append(filename) }
     }
     return imageFilenames
@@ -13,14 +15,19 @@ public func findLocalImageFilenames(in html: String) -> [String] {
 /// The HTML with each local image src that has data replaced by a `data:` URI.
 /// Sources without data, or with an unknown image type, stay as they are.
 public func inlineImages(in html: String, imageData: [String: Data]) -> String {
-    html.replacing(makeImageSourcePattern()) { match -> String in
-        let tagStart = match.output.1
-        guard let filename = makeMediaFilename(fromSource: pickSource(from: match.output)),
+    var inlinedHtml = ""
+    var copiedUpTo = html.startIndex
+    for match in html.matches(of: makeImageTagPattern()) {
+        guard let sourceAttribute = findSourceAttribute(inTag: html[match.range]),
+            let filename = makeMediaFilename(fromSource: sourceAttribute.rawValue),
             let fileData = imageData[filename],
             let mimeType = makeImageMimeType(forFilename: filename)
-        else { return String(match.output.0) }
-        return "\(tagStart)\"data:\(mimeType);base64,\(fileData.base64EncodedString())\""
+        else { continue }
+        inlinedHtml += html[copiedUpTo..<sourceAttribute.replaceRange.lowerBound]
+        inlinedHtml += "\"data:\(mimeType);base64,\(fileData.base64EncodedString())\""
+        copiedUpTo = sourceAttribute.replaceRange.upperBound
     }
+    return inlinedHtml + html[copiedUpTo...]
 }
 
 /// How many bytes of image files may be inlined into one card.
@@ -73,13 +80,51 @@ func makeImageMimeType(forFilename filename: String) -> String? {
     }
 }
 
-/// Groups: the tag up to the src value, then the double-quoted, single-quoted and bare value.
-private func makeImageSourcePattern() -> Regex<(Substring, Substring, Substring?, Substring?, Substring?)> {
-    /(?is)(<img(?=\s)[^>]*?\ssrc\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/
+/// A whole `<img ...>` tag; quoted attribute values may hold `>`.
+private func makeImageTagPattern() -> Regex<Substring> {
+    /(?i)<img(?=[\s\/>])(?:[^>"']|"[^"]*"|'[^']*')*>/
 }
 
-private func pickSource(from output: (Substring, Substring, Substring?, Substring?, Substring?)) -> Substring {
-    output.2 ?? output.3 ?? output.4 ?? ""
+/// Where the src attribute value sits in the tag, with its quotes if it has them.
+private func findSourceAttribute(inTag tag: Substring) -> (replaceRange: Range<String.Index>, rawValue: Substring)? {
+    var index = tag.index(tag.startIndex, offsetBy: 4)
+    func skipWhile(_ isSkipped: (Character) -> Bool) {
+        while index < tag.endIndex, isSkipped(tag[index]) { index = tag.index(after: index) }
+    }
+    while index < tag.endIndex {
+        skipWhile { $0.isWhitespace || $0 == "/" }
+        guard index < tag.endIndex, tag[index] != ">" else { return nil }
+        let nameStart = index
+        skipWhile { !$0.isWhitespace && $0 != "=" && $0 != "/" && $0 != ">" }
+        if index == nameStart { index = tag.index(after: index) }
+        let attributeName = tag[nameStart..<index].lowercased()
+        skipWhile(\.isWhitespace)
+        guard index < tag.endIndex, tag[index] == "=" else { continue }
+        index = tag.index(after: index)
+        skipWhile(\.isWhitespace)
+        guard index < tag.endIndex else { return nil }
+        let valueRange: Range<String.Index>
+        let rawValue: Substring
+        if tag[index] == "\"" || tag[index] == "'" {
+            let quote = tag[index]
+            let valueStart = tag.index(after: index)
+            guard let closingQuote = tag[valueStart...].firstIndex(of: quote) else { return nil }
+            valueRange = index..<tag.index(after: closingQuote)
+            rawValue = tag[valueStart..<closingQuote]
+        } else {
+            let valueStart = index
+            skipWhile { !$0.isWhitespace && $0 != ">" }
+            var valueEnd = index
+            let isSelfClosing = index < tag.endIndex && tag[index] == ">" && valueEnd > valueStart
+                && tag[tag.index(before: valueEnd)] == "/"
+            if isSelfClosing { valueEnd = tag.index(before: valueEnd) }
+            valueRange = valueStart..<valueEnd
+            rawValue = tag[valueRange]
+        }
+        index = valueRange.upperBound
+        if attributeName == "src" { return (valueRange, rawValue) }
+    }
+    return nil
 }
 
 /// The decoded media filename, or nil for remote, data, empty or nested sources.
