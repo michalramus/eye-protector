@@ -11,7 +11,7 @@ public struct AnkiConnectClient: Sendable {
     public static let loadTimeout: Duration = .seconds(3)
     /// How long recording grades may take.
     public static let writeTimeout: Duration = .seconds(15)
-    /// Sync waits for AnkiWeb, so it needs far longer than loading.
+    /// How long a sync may take.
     public static let syncTimeout: Duration = .seconds(60)
 
     private let transport: any AnkiTransport
