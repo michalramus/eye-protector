@@ -171,7 +171,6 @@ public struct CurfewPolicy: Sendable {
         var updated = state
         updated.delayEndsAtUptime = awakeUptime + config.unlockDelay
         updated.delayPeriodEndsAt = schedule.nextShieldFall(after: now)
-        updated.lastSeen = max(state.lastSeen, now)
         return updated
     }
 
