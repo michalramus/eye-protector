@@ -128,3 +128,10 @@ func uninstallAllowedOutsideLockdown() {
         frozenConfigFile: .missing, configFile: makeConfigFile(.default), now: date(17, 12), calendar: calendar)
     #expect(decision == .allowed)
 }
+
+@Test("Inside the lockdown uninstall is locked until it ends")
+func uninstallLockedInsideLockdown() {
+    let decision = LockdownPolicy.decideUninstall(
+        frozenConfigFile: .missing, configFile: makeConfigFile(.default), now: date(17, 18), calendar: calendar)
+    #expect(decision == .locked(until: date(18, 11)))
+}
