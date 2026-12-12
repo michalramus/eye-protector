@@ -11,8 +11,8 @@ public struct FlashcardSession: Equatable, Sendable {
     public private(set) var answers: [AnkiAnswer] = []
     private var pendingCards: [AnkiCard]
 
-    public init(cards: [AnkiCard], limit: Int) {
-        pendingCards = Array(cards.prefix(max(0, limit)))
+    public init(cards: [AnkiCard]) {
+        pendingCards = cards
         state = .finished
         showNextQuestion()
     }
