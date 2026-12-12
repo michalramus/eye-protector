@@ -333,8 +333,10 @@ final class CurfewDaemon: Sendable {
         case .unlocked(let until):
             box.challenge = nil
             log.record("unlocked until \(CurfewPolicy.formatShortTime(until)) (#\(result.state.unlockCount))")
-        case .delayStarted:
+        case .delayStarted(let remaining):
             box.challenge = nil
+            // Announced here so a delay that ends between ticks is still logged; the next tick stays quiet.
+            announce(&box, decision: .delaying(remaining: remaining))
         case .status, .rejected:
             break
         }
