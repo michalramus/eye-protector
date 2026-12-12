@@ -171,3 +171,13 @@ func requestTimeouts() async throws {
     #expect(AnkiConnectClient.loadTimeout == .seconds(3))
     #expect(AnkiConnectClient.syncTimeout > AnkiConnectClient.loadTimeout)
 }
+
+@Test("Cancellation is its own error, not a transport failure")
+func cancellationIsDistinct() async {
+    for cancellation in [CancellationError() as Error, URLError(.cancelled)] {
+        let client = AnkiConnectClient(transport: FakeTransport(replies: [.failure(cancellation)]))
+        await #expect(throws: AnkiError.cancelled) {
+            try await client.findCards(deck: "")
+        }
+    }
+}

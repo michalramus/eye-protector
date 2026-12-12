@@ -75,6 +75,10 @@ public struct AnkiConnectClient: Sendable {
         )
         do {
             return try await transport.send(body, timeout: timeout)
+        } catch is CancellationError {
+            throw AnkiError.cancelled
+        } catch let error as URLError where error.code == .cancelled {
+            throw AnkiError.cancelled
         } catch {
             throw AnkiError.transport
         }
@@ -94,6 +98,8 @@ public struct AnkiConnectClient: Sendable {
 public enum AnkiError: Error, Equatable, Sendable {
     /// Anki or the add-on could not be reached, or timed out.
     case transport
+    /// The calling task was cancelled.
+    case cancelled
     /// AnkiConnect answered with this error message.
     case anki(String)
     /// Anki did not record the grades of these cards.

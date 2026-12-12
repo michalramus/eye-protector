@@ -65,3 +65,12 @@ func submitReportsUnrecordedCards() async {
     #expect(failures == [.cardsNotRecorded([6])])
     #expect(transport.requestBodies.compactMap(readAction) == ["answerCards", "sync"])
 }
+
+@Test("Cancellation stops submitting without calling sync")
+func submitStopsOnCancellation() async {
+    let transport = FakeTransport(replies: [.failure(CancellationError())])
+    let failures = await submitGrades(
+        [AnkiAnswer(cardId: 1, ease: 3)], client: AnkiConnectClient(transport: transport))
+    #expect(transport.requestBodies.compactMap(readAction) == ["answerCards"])
+    #expect(failures == [.cancelled])
+}

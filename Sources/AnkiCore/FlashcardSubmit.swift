@@ -8,8 +8,7 @@ public func submitGrades(_ answers: [AnkiAnswer], client: AnkiConnectClient) asy
     } catch {
         let failure = error as? AnkiError ?? .transport
         failures.append(failure)
-        // Anki is unreachable, so a sync cannot work either.
-        if failure == .transport { return failures }
+        if failure == .transport || failure == .cancelled { return failures }
     }
     do {
         try await client.sync()
