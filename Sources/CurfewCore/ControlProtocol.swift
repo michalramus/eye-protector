@@ -45,6 +45,10 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
     /// the start of the next blocked period.
     public var raisesAt: Date?
 
+    /// Seconds of awake time left on the unlock delay. Present only while the
+    /// delay runs; the shield is up and there is no challenge to type.
+    public var delayRemaining: TimeInterval?
+
     /// What one passed challenge buys right now.
     public var grace: TimeInterval
 
@@ -66,6 +70,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         challenge: String? = nil,
         warning: Bool = false,
         raisesAt: Date? = nil,
+        delayRemaining: TimeInterval? = nil,
         grace: TimeInterval,
         unlockCount: Int,
         now: Date,
@@ -77,6 +82,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         self.challenge = challenge
         self.warning = warning
         self.raisesAt = raisesAt
+        self.delayRemaining = delayRemaining
         self.grace = grace
         self.unlockCount = unlockCount
         self.now = now

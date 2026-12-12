@@ -167,3 +167,14 @@ func freshStateFailsClosed() {
     #expect(policy.decide(fresh, now: night) == .shielded(.schedule(.night)))
     #expect(policy.decide(CurfewPolicy.freshState(now: weekend), now: weekend) == .shielded(.schedule(.weekend)))
 }
+
+// MARK: - Unlock delay
+
+@Test("A passed challenge starts a delay and the shield stays up")
+func challengeStartsDelay() {
+    let started = policy.requestingUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    #expect(started.unlockedUntil == nil)
+    #expect(started.unlockCount == 0)
+    #expect(policy.decide(started, now: night, awakeUptime: 1000) == .delaying(remaining: 300))
+    #expect(policy.decide(started, now: night, awakeUptime: 1100) == .delaying(remaining: 200))
+}

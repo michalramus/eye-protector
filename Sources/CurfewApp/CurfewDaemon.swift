@@ -225,6 +225,17 @@ final class CurfewDaemon: Sendable {
                 now: now,
                 journalDirectory: journalDirectory
             )
+        case .delaying(let remaining):
+            return CurfewStatus(
+                shield: true,
+                cause: period == .weekend ? .weekend : .night,
+                period: period,
+                delayRemaining: remaining,
+                grace: grace,
+                unlockCount: box.state.unlockCount,
+                now: now,
+                journalDirectory: journalDirectory
+            )
         case .warning(let raisesAt):
             return CurfewStatus(
                 shield: false,

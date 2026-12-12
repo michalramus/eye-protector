@@ -23,12 +23,25 @@ public struct CurfewState: Codable, Equatable, Sendable {
 
     public var unlockCount: Int
 
+    /// When the pending unlock delay ends, on the awake clock. Kept out of
+    /// `CodingKeys` on purpose: a restart loses the delay and the shield stays.
+    public var delayEndsAtUptime: TimeInterval?
+
+    private enum CodingKeys: String, CodingKey {
+        case unlockedUntil
+        case lastSeen
+        case clockRolledBack
+        case unlockCount
+    }
+
     public init(
         unlockedUntil: Date? = nil,
         lastSeen: Date,
         clockRolledBack: Bool = false,
-        unlockCount: Int = 0
+        unlockCount: Int = 0,
+        delayEndsAtUptime: TimeInterval? = nil
     ) {
+        self.delayEndsAtUptime = delayEndsAtUptime
         self.unlockedUntil = unlockedUntil
         self.lastSeen = lastSeen
         self.clockRolledBack = clockRolledBack
@@ -50,6 +63,9 @@ public enum ShieldDecision: Equatable, Sendable {
     /// The shield is about to rise and the user should be told.
     case warning(raisesAt: Date)
     case shielded(ShieldReason)
+    /// A challenge was passed and the unlock delay is running. The shield
+    /// stays up.
+    case delaying(remaining: TimeInterval)
 }
 
 /// The curfew rules, as a pure function of state, config and the clock.
@@ -89,7 +105,11 @@ public struct CurfewPolicy: Sendable {
         return updated
     }
 
-    public func decide(_ state: CurfewState, now: Date) -> ShieldDecision {
+    public func decide(
+        _ state: CurfewState,
+        now: Date,
+        awakeUptime: TimeInterval? = nil
+    ) -> ShieldDecision {
         if state.clockRolledBack {
             return .shielded(.clockRolledBack)
         }
@@ -105,12 +125,40 @@ public struct CurfewPolicy: Sendable {
                 : .clear(nextRise: rise)
         }
 
+        if let delayEnd = state.delayEndsAtUptime {
+            return .delaying(remaining: remainingDelay(until: delayEnd, awakeUptime: awakeUptime))
+        }
+
         guard let until = state.unlockedUntil, until > now else {
             return .shielded(.schedule(period))
         }
         return until.timeIntervalSince(now) <= config.warningLead
             ? .warning(raisesAt: until)
             : .clear(nextRise: until)
+    }
+
+    /// The state after a challenge has been typed out in full: the delay
+    /// starts, or the unlock is immediate when no delay is configured.
+    ///
+    /// A request while a delay is already running changes nothing.
+    public func requestingUnlock(
+        _ state: CurfewState,
+        now: Date,
+        awakeUptime: TimeInterval
+    ) -> CurfewState {
+        guard config.unlockDelay > 0 else { return unlocked(state, now: now) }
+        guard state.delayEndsAtUptime == nil else { return state }
+        var updated = state
+        updated.delayEndsAtUptime = awakeUptime + config.unlockDelay
+        updated.lastSeen = max(state.lastSeen, now)
+        return updated
+    }
+
+    /// Never longer than the configured delay, so an odd awake clock cannot
+    /// stretch it.
+    private func remainingDelay(until delayEnd: TimeInterval, awakeUptime: TimeInterval?) -> TimeInterval {
+        guard let awakeUptime else { return config.unlockDelay }
+        return min(max(0, delayEnd - awakeUptime), config.unlockDelay)
     }
 
     /// The state after a challenge has been typed out in full.
