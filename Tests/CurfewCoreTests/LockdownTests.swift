@@ -61,3 +61,9 @@ func noLockdownWithoutBlockedPeriods() {
     #expect(!policy.isLockdownActive(now: date(17, 19)))
     #expect(!policy.isLockdownActive(now: date(21, 12)))
 }
+
+@Test("A schedule that never falls locks down with no end")
+func lockdownWithoutShieldFall() {
+    let policy = makeLockdownPolicy(CurfewConfig(weekendDays: Set(1...7)))
+    #expect(policy.getLockdownEnd(now: date(17, 12)) == .distantFuture)
+}
