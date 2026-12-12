@@ -158,6 +158,13 @@ func uninstallFailsClosed() {
     }
 }
 
+@Test("A lockdown end reads as a short time, or as no end")
+func lockdownEndText() {
+    let lockdownEnd = date(18, 11)
+    #expect(LockdownPolicy.formatLockdownEnd(lockdownEnd) == CurfewPolicy.formatShortTime(lockdownEnd))
+    #expect(LockdownPolicy.formatLockdownEnd(.distantFuture) == "no end")
+}
+
 @Test("The refusal names when the lockdown ends, or that it does not")
 func refusalText() {
     let lockdownEnd = date(18, 11)

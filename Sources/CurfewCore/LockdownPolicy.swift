@@ -25,12 +25,17 @@ public struct LockdownPolicy: Sendable {
         return schedule.nextShieldFall(after: shieldRise) ?? .distantFuture
     }
 
+    /// A lockdown end as "Tue 11:00", or "no end".
+    public static func formatLockdownEnd(_ lockdownEnd: Date) -> String {
+        lockdownEnd == .distantFuture ? "no end" : CurfewPolicy.formatShortTime(lockdownEnd)
+    }
+
     /// The message `--uninstall` prints while locked.
     public static func makeRefusalText(until lockdownEnd: Date) -> String {
         guard lockdownEnd != .distantFuture else {
             return "Uninstall is locked: the blocked period has no end."
         }
-        return "Uninstall is locked until \(CurfewPolicy.formatShortTime(lockdownEnd))."
+        return "Uninstall is locked until \(formatLockdownEnd(lockdownEnd))."
     }
 }
 
