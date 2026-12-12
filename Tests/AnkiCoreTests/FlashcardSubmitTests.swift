@@ -44,3 +44,13 @@ func submitNothingWhenNoGrades() async {
     #expect(transport.requestBodies.isEmpty)
     #expect(failures.isEmpty)
 }
+
+@Test("A transport failure on grades skips sync")
+func submitSkipsSyncWhenUnreachable() async {
+    struct Refused: Error {}
+    let transport = FakeTransport(replies: [.failure(Refused())])
+    let failures = await submitGrades(
+        [AnkiAnswer(cardId: 1, ease: 3)], client: AnkiConnectClient(transport: transport))
+    #expect(transport.requestBodies.compactMap(readAction) == ["answerCards"])
+    #expect(failures == [.transport])
+}
