@@ -64,9 +64,13 @@ final class OverlayController {
             window.orderOut(nil)
         }
         builtFor = ScreenArrangement.signature
-        windows = NSScreen.screens.map { screen in
+        windows = NSScreen.screens.enumerated().map { index, screen in
             let window = OverlayWindow(screen: screen)
-            let host = NSHostingView(rootView: OverlayView(model: model))
+            // The first screen is the one `present()` makes key, so it is the
+            // one holding the Start button the user is looking at.
+            let host = NSHostingView(
+                rootView: OverlayView(model: model, isMainDisplay: index == 0)
+            )
             // A hosting view that is a window's contentView pushes its
             // content's size limits onto the window. The retype challenge has
             // a very tall minimum height — a hundred characters wrapped one
