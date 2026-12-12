@@ -88,3 +88,18 @@ func loaderTimesOutDespiteStubbornTransport() async {
     #expect(cards.isEmpty)
     #expect(ContinuousClock.now - started < .seconds(1))
 }
+
+@Test("Cancelling the caller makes the loader return promptly with nothing")
+func loaderHonoursCallerCancellation() async {
+    let started = ContinuousClock.now
+    let loading = Task {
+        await loadFlashcards(
+            client: AnkiConnectClient(transport: HangingTransport()), deck: "D", count: 2,
+            timeout: .seconds(20))
+    }
+    try? await Task.sleep(for: .milliseconds(50))
+    loading.cancel()
+    let cards = await loading.value
+    #expect(cards.isEmpty)
+    #expect(ContinuousClock.now - started < .seconds(2))
+}
