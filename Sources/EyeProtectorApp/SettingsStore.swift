@@ -50,7 +50,7 @@ final class SettingsStore {
         set {
             defaults.set(newValue.sessionLength, forKey: Key.sessionLength)
             defaults.set(newValue.breakLength, forKey: Key.breakLength)
-            defaults.set(newValue.warningLead, forKey: Key.warningLead)
+            defaults.set(newValue.requestedWarningLead, forKey: Key.warningLead)
             defaults.set(newValue.warningEnabled, forKey: Key.warningEnabled)
             defaults.set(newValue.launchAtLogin, forKey: Key.launchAtLogin)
             defaults.set(newValue.ankiEnabled, forKey: Key.ankiEnabled)

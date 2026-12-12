@@ -13,15 +13,20 @@ public struct Config: Equatable, Sendable {
 
     public let sessionLength: TimeInterval
     public let breakLength: TimeInterval
-    /// How long before a Session ends the Warning appears. Clamped to the
-    /// Session length so it can never fall before the Session began.
-    public let warningLead: TimeInterval
+    /// The Warning lead as asked for, before clamping to the Session length.
+    public let requestedWarningLead: TimeInterval
     public let warningEnabled: Bool
     public let launchAtLogin: Bool
     public let ankiEnabled: Bool
     /// Empty means cards from every deck.
     public let ankiDeck: String
     public let ankiCardCount: Int
+
+    /// How long before a Session ends the Warning appears. Clamped to the
+    /// Session length so it can never fall before the Session began.
+    public var warningLead: TimeInterval {
+        min(max(0, requestedWarningLead), sessionLength)
+    }
 
     public init(
         sessionLength: TimeInterval = 30 * 60,
@@ -33,10 +38,9 @@ public struct Config: Equatable, Sendable {
         ankiDeck: String = "",
         ankiCardCount: Int = 2
     ) {
-        let session = sessionLength.clamped(to: Self.sessionBounds)
-        self.sessionLength = session
+        self.sessionLength = sessionLength.clamped(to: Self.sessionBounds)
         self.breakLength = breakLength.clamped(to: Self.breakBounds)
-        self.warningLead = min(max(0, warningLead), session)
+        self.requestedWarningLead = warningLead.isNaN ? Self.defaultWarningLead : warningLead
         self.warningEnabled = warningEnabled
         self.launchAtLogin = launchAtLogin
         self.ankiEnabled = ankiEnabled
@@ -54,7 +58,7 @@ public struct Config: Equatable, Sendable {
         Config(
             sessionLength: sessionLength,
             breakLength: breakLength,
-            warningLead: warningLead,
+            warningLead: requestedWarningLead,
             warningEnabled: warningEnabled,
             launchAtLogin: launchAtLogin,
             ankiEnabled: ankiEnabled,

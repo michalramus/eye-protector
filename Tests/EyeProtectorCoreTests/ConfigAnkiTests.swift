@@ -38,3 +38,14 @@ func replacingKeepsAnkiSettings() {
     #expect(replaced.ankiDeck == "Spanish")
     #expect(replaced.ankiCardCount == 5)
 }
+
+@Test("A Warning lead clamped by a short Session returns when the Session grows again")
+func warningLeadClampIsNotSticky() {
+    let base = Config(sessionLength: 1800, warningLead: 300)
+    let shortened = base.replacing(
+        sessionLength: 120, breakLength: 30, warningEnabled: true, launchAtLogin: false)
+    #expect(shortened.warningLead == 120)
+    let regrown = shortened.replacing(
+        sessionLength: 1800, breakLength: 30, warningEnabled: true, launchAtLogin: false)
+    #expect(regrown.warningLead == 300)
+}
