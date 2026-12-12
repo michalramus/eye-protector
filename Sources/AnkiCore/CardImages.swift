@@ -36,9 +36,17 @@ public func inlineCardImages(
     var imageData: [String: Data] = [:]
     var totalBytes = 0
     for filename in findLocalImageFilenames(in: card.question + "\n" + card.answer) {
-        if totalBytes >= maxTotalBytes { break }
+        if totalBytes >= maxTotalBytes || Task.isCancelled { break }
         guard makeImageMimeType(forFilename: filename) != nil else { continue }
-        guard let fileData = try? await client.retrieveMediaFile(filename: filename) else { continue }
+        let fetchedData: Data?
+        do {
+            fetchedData = try await client.retrieveMediaFile(filename: filename)
+        } catch AnkiError.cancelled {
+            break
+        } catch {
+            continue
+        }
+        guard let fileData = fetchedData else { continue }
         guard totalBytes + fileData.count <= maxTotalBytes else { continue }
         totalBytes += fileData.count
         imageData[filename] = fileData

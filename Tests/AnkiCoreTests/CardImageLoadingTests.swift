@@ -58,3 +58,34 @@ func stopsFetchingAtCap() async {
     _ = await inlineCardImages(card, client: AnkiConnectClient(transport: transport), maxTotalBytes: 3)
     #expect(transport.requestBodies.count == 1)
 }
+
+/// Fails every request as cancelled.
+private struct CancelledTransport: AnkiTransport {
+    let requests: FakeTransport
+    func send(_ body: Data, timeout: Duration) async throws -> Data {
+        _ = try await requests.send(body, timeout: timeout)
+        throw CancellationError()
+    }
+}
+
+@Test("A cancelled media request stops the image loop")
+func stopsOnCancelledRequest() async {
+    let card = AnkiCard(
+        cardId: 1, question: #"<img src="a.png"><img src="b.png">"#, answer: "", css: "", deckName: "D")
+    let recorder = FakeTransport()
+    let client = AnkiConnectClient(transport: CancelledTransport(requests: recorder))
+    _ = await inlineCardImages(card, client: client)
+    #expect(recorder.requestBodies.count == 1)
+}
+
+@Test("A cancelled task sends no media requests")
+func stopsWhenTaskIsCancelled() async {
+    let recorder = FakeTransport()
+    let client = AnkiConnectClient(transport: recorder)
+    let task = Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return await inlineCardImages(sampleCard, client: client)
+    }
+    _ = await task.value
+    #expect(recorder.requestBodies.isEmpty)
+}
