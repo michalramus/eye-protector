@@ -3,6 +3,9 @@ import Foundation
 /// When uninstalling and config changes are locked: from a fixed lead before
 /// the shield rises until the blocked stretch ends.
 public struct LockdownPolicy: Sendable {
+    /// How long before the shield rises the lockdown starts. Fixed, not config.
+    public static let lead: TimeInterval = 2 * 3600
+
     public let schedule: Schedule
 
     public init(schedule: Schedule) {
@@ -11,7 +14,9 @@ public struct LockdownPolicy: Sendable {
 
     /// When the lockdown running at `now` ends, or nil when none is running.
     public func getLockdownEnd(now: Date) -> Date? {
-        guard let shieldRise = schedule.nextShieldRise(after: now) else { return nil }
+        guard let shieldRise = schedule.nextShieldRise(after: now),
+            shieldRise.timeIntervalSince(now) <= Self.lead
+        else { return nil }
         return schedule.nextShieldFall(after: shieldRise)
     }
 

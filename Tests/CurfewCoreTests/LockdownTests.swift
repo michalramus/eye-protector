@@ -25,3 +25,10 @@ func lockdownStartsTwoHoursBeforeNight() {
     #expect(policy.getLockdownEnd(now: date(17, 18)) == date(18, 11))
     #expect(policy.isLockdownActive(now: date(17, 18)))
 }
+
+@Test("Two hours and a minute before night start there is no lockdown")
+func noLockdownBeforeLead() {
+    let policy = makeLockdownPolicy()
+    #expect(policy.getLockdownEnd(now: date(17, 17, 59)) == nil)
+    #expect(!policy.isLockdownActive(now: date(17, 17, 59)))
+}
