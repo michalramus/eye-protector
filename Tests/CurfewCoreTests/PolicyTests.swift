@@ -178,3 +178,14 @@ func challengeStartsDelay() {
     #expect(policy.decide(started, now: night, awakeUptime: 1000) == .delaying(remaining: 300))
     #expect(policy.decide(started, now: night, awakeUptime: 1100) == .delaying(remaining: 200))
 }
+
+@Test("When the delay ends, grace starts from that moment")
+func delayEndStartsGrace() {
+    let started = policy.requestingUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let later = night.addingTimeInterval(300)
+    let observed = policy.observing(started, now: later, awakeUptime: 1300)
+    #expect(observed.unlockedUntil == later.addingTimeInterval(20 * 60))
+    #expect(observed.unlockCount == 1)
+    #expect(observed.delayEndsAtUptime == nil)
+    #expect(policy.decide(observed, now: later, awakeUptime: 1300) == .clear(nextRise: later.addingTimeInterval(20 * 60)))
+}

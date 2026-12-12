@@ -89,7 +89,14 @@ public struct CurfewPolicy: Sendable {
 
     /// Folds an observation of the clock into the state. Called on every tick
     /// by the daemon, before `decide`.
-    public func observing(_ state: CurfewState, now: Date) -> CurfewState {
+    ///
+    /// `awakeUptime` is a clock that stands still while the machine sleeps.
+    /// Without it a pending delay makes no progress.
+    public func observing(
+        _ state: CurfewState,
+        now: Date,
+        awakeUptime: TimeInterval? = nil
+    ) -> CurfewState {
         var updated = state
 
         if now < state.lastSeen.addingTimeInterval(-Self.clockTolerance) {
@@ -97,8 +104,17 @@ public struct CurfewPolicy: Sendable {
             // The grace that was running when the clock moved goes with it.
             // Without this, winding back an hour is an hour of free time.
             updated.unlockedUntil = nil
+            updated.delayEndsAtUptime = nil
         } else if state.clockRolledBack, now >= state.lastSeen {
             updated.clockRolledBack = false
+        }
+
+        if let delayEnd = updated.delayEndsAtUptime, !updated.clockRolledBack {
+            if schedule.period(at: now) == .free {
+                updated.delayEndsAtUptime = nil
+            } else if let awakeUptime, awakeUptime >= delayEnd {
+                updated = unlocked(updated, now: now)
+            }
         }
 
         updated.lastSeen = max(state.lastSeen, now)
@@ -170,6 +186,7 @@ public struct CurfewPolicy: Sendable {
         let period = schedule.period(at: now)
         updated.unlockedUntil = now.addingTimeInterval(schedule.grace(for: period))
         updated.unlockCount += 1
+        updated.delayEndsAtUptime = nil
         updated.lastSeen = max(state.lastSeen, now)
         return updated
     }
