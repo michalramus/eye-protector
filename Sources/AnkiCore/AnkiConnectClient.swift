@@ -27,8 +27,10 @@ public struct AnkiConnectClient: Sendable {
 
     /// Rendered question, answer and styling for the given cards.
     public func fetchCardsInfo(cardIds: [Int]) async throws -> [AnkiCard] {
-        let entries: [LenientCard] = try await call("cardsInfo", params: ["cards": cardIds])
-        return entries.compactMap(\.card)
+        let cardEntries: [LenientCard] = try await call("cardsInfo", params: ["cards": cardIds])
+        let cards = cardEntries.compactMap(\.card)
+        if cards.isEmpty && !cardIds.isEmpty { throw AnkiError.invalidResponse }
+        return cards
     }
 
     /// Records the grades in Anki. Needs a recent AnkiConnect with `answerCards`.

@@ -205,3 +205,11 @@ func findCardsTrimsDeck() async throws {
     #expect(try await sendFindCards(deck: "  Spanish \n") == #"deck:"Spanish" is:due"#)
     #expect(try await sendFindCards(deck: "   ") == "is:due")
 }
+
+@Test("cardsInfo where every entry is broken is an invalid response")
+func cardsInfoAllBrokenIsInvalid() async {
+    let client = AnkiConnectClient(transport: FakeTransport(replies: [makeReply(#"{"result":[{},{}],"error":null}"#)]))
+    await #expect(throws: AnkiError.invalidResponse) {
+        try await client.fetchCardsInfo(cardIds: [1, 2])
+    }
+}
