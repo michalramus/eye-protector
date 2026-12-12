@@ -149,7 +149,7 @@ public struct CurfewPolicy: Sendable {
 
         guard let until = state.unlockedUntil, until > now else {
             if let delayEnd = state.delayEndsAtUptime {
-                return .delaying(remaining: getRemainingDelay(until: delayEnd, awakeUptime: awakeUptime))
+                return .delaying(remaining: max(0, delayEnd - awakeUptime))
             }
             return .shielded(.schedule(period))
         }
@@ -172,11 +172,6 @@ public struct CurfewPolicy: Sendable {
         updated.delayEndsAtUptime = awakeUptime + config.unlockDelay
         updated.delayPeriodEndsAt = schedule.nextShieldFall(after: now)
         return updated
-    }
-
-    /// Seconds left on the delay.
-    private func getRemainingDelay(until delayEnd: TimeInterval, awakeUptime: TimeInterval) -> TimeInterval {
-        max(0, delayEnd - awakeUptime)
     }
 
     /// The state with a grace running from now.
