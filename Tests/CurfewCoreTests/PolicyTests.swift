@@ -291,3 +291,12 @@ func runningDelayBeatsZeroDelayRequest() {
     let instantPolicy = CurfewPolicy(schedule: Schedule(config: CurfewConfig(unlockDelay: 0), calendar: calendar))
     #expect(instantPolicy.requestUnlock(delayedState, now: night, awakeUptime: 1100) == delayedState)
 }
+
+@Test("A delay from one night is dropped when a later blocked period is observed first")
+func delayDoesNotCarryIntoLaterPeriod() {
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let observedState = policy.observing(delayedState, now: weekend, awakeUptime: 1010)
+    #expect(observedState.delayEndsAtUptime == nil)
+    #expect(observedState.unlockedUntil == nil)
+    #expect(policy.decide(observedState, now: weekend, awakeUptime: 1010) == .shielded(.schedule(.weekend)))
+}
