@@ -32,3 +32,10 @@ func noLockdownBeforeLead() {
     #expect(policy.getLockdownEnd(now: date(17, 17, 59)) == nil)
     #expect(!policy.isLockdownActive(now: date(17, 17, 59)))
 }
+
+@Test("During the night the lockdown runs until the night ends, whatever grace is running")
+func lockdownDuringNight() {
+    let policy = makeLockdownPolicy()
+    #expect(policy.getLockdownEnd(now: date(17, 22)) == date(18, 11))
+    #expect(policy.getLockdownEnd(now: date(18, 3)) == date(18, 11))
+}

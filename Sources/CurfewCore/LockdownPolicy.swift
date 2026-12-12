@@ -13,7 +13,11 @@ public struct LockdownPolicy: Sendable {
     }
 
     /// When the lockdown running at `now` ends, or nil when none is running.
+    /// Ignores grace: an unlock does not end the lockdown.
     public func getLockdownEnd(now: Date) -> Date? {
+        if schedule.period(at: now) != .free {
+            return schedule.nextShieldFall(after: now)
+        }
         guard let shieldRise = schedule.nextShieldRise(after: now),
             shieldRise.timeIntervalSince(now) <= Self.lead
         else { return nil }
