@@ -1,0 +1,53 @@
+/// Sends grades and syncs to Anki one after another, off the caller's thread.
+/// A sync is skipped after an answer failed because Anki was unreachable or the call was cancelled.
+public final class AnkiWriteQueue: Sendable {
+    private enum Command: Sendable {
+        case answer(AnkiAnswer)
+        case sync
+    }
+
+    private let commands: AsyncStream<Command>.Continuation
+    private let worker: Task<Void, Never>
+
+    public init(client: AnkiConnectClient, onFailure: @escaping @Sendable (AnkiError) -> Void) {
+        let (stream, continuation) = AsyncStream<Command>.makeStream()
+        commands = continuation
+        worker = Task.detached {
+            var isAnkiUnreachable = false
+            for await command in stream {
+                switch command {
+                case .answer(let answer):
+                    do {
+                        try await client.answerCards([answer])
+                    } catch {
+                        let failure = error as? AnkiError ?? .transport
+                        onFailure(failure)
+                        if failure == .transport || failure == .cancelled { isAnkiUnreachable = true }
+                    }
+                case .sync:
+                    if isAnkiUnreachable {
+                        isAnkiUnreachable = false
+                        continue
+                    }
+                    do { try await client.sync() } catch {
+                        onFailure(error as? AnkiError ?? .transport)
+                    }
+                }
+            }
+        }
+    }
+
+    public func enqueueAnswer(_ answer: AnkiAnswer) {
+        commands.yield(.answer(answer))
+    }
+
+    public func enqueueSync() {
+        commands.yield(.sync)
+    }
+
+    /// Waits until everything queued so far is sent; no more commands are accepted.
+    func finish() async {
+        commands.finish()
+        await worker.value
+    }
+}

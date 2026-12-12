@@ -1,6 +1,7 @@
 import AnkiCore
 import AppKit
 import EyeProtectorCore
+import os
 import ShieldUI
 
 /// The adapter between the pure `CycleEngine` and the machine: it supplies the
@@ -15,6 +16,7 @@ final class CycleController {
     private let hud = WarningHUD()
     private let nets: SafetyNets
 
+    private nonisolated static let logger = Logger(subsystem: "eye-protector", category: "anki")
     private static let ankiClient = AnkiConnectClient(transport: URLSessionAnkiTransport())
 
     private var ticker: Timer?
@@ -43,7 +45,9 @@ final class CycleController {
         )
 
         let ankiClient = Self.ankiClient
-        let ankiQueue = AnkiWriteQueue(client: ankiClient)
+        let ankiQueue = AnkiWriteQueue(client: ankiClient) { failure in
+            Self.logger.error("Anki write failed: \(String(describing: failure))")
+        }
         let review = FlashcardReviewModel(
             loadCards: { [weak self] in
                 let settings = await MainActor.run {
