@@ -104,7 +104,7 @@ shut down. All three are deliberate — ADR 0004.
 - [ ] Double-clicking Start while loading does not start twice
 - [ ] Two displays: review only on the main display
 - [ ] Anki not responding: the UI stays responsive, no watchdog kill
-- [ ] Other display during loading or review: hint text, Start and Settings disabled
+- [ ] Other display during loading or review: hint text, Start, Settings and Quit disabled; clicking it does not break Space/1-4 on the main display
 
 ## Safety nets
 
