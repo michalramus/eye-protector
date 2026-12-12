@@ -172,59 +172,59 @@ func freshStateFailsClosed() {
 
 @Test("A passed challenge starts a delay and the shield stays up")
 func challengeStartsDelay() {
-    let started = policy.requestingUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
-    #expect(started.unlockedUntil == nil)
-    #expect(started.unlockCount == 0)
-    #expect(policy.decide(started, now: night, awakeUptime: 1000) == .delaying(remaining: 300))
-    #expect(policy.decide(started, now: night, awakeUptime: 1100) == .delaying(remaining: 200))
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    #expect(delayedState.unlockedUntil == nil)
+    #expect(delayedState.unlockCount == 0)
+    #expect(policy.decide(delayedState, now: night, awakeUptime: 1000) == .delaying(remaining: 300))
+    #expect(policy.decide(delayedState, now: night, awakeUptime: 1100) == .delaying(remaining: 200))
 }
 
 @Test("When the delay ends, grace starts from that moment")
 func delayEndStartsGrace() {
-    let started = policy.requestingUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
-    let later = night.addingTimeInterval(300)
-    let observed = policy.observing(started, now: later, awakeUptime: 1300)
-    #expect(observed.unlockedUntil == later.addingTimeInterval(20 * 60))
-    #expect(observed.unlockCount == 1)
-    #expect(observed.delayEndsAtUptime == nil)
-    #expect(policy.decide(observed, now: later, awakeUptime: 1300) == .clear(nextRise: later.addingTimeInterval(20 * 60)))
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let delayEndTime = night.addingTimeInterval(300)
+    let observedState = policy.observing(delayedState, now: delayEndTime, awakeUptime: 1300)
+    #expect(observedState.unlockedUntil == delayEndTime.addingTimeInterval(20 * 60))
+    #expect(observedState.unlockCount == 1)
+    #expect(observedState.delayEndsAtUptime == nil)
+    #expect(policy.decide(observedState, now: delayEndTime, awakeUptime: 1300) == .clear(nextRise: delayEndTime.addingTimeInterval(20 * 60)))
 }
 
 @Test("Wall time passing while the awake clock stands still does not end the delay")
 func sleepDoesNotFinishDelay() {
-    let started = policy.requestingUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
-    let afterSleep = night.addingTimeInterval(3600)
-    let observed = policy.observing(started, now: afterSleep, awakeUptime: 1010)
-    #expect(observed.unlockedUntil == nil)
-    #expect(policy.decide(observed, now: afterSleep, awakeUptime: 1010) == .delaying(remaining: 290))
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let afterSleepTime = night.addingTimeInterval(3600)
+    let observedState = policy.observing(delayedState, now: afterSleepTime, awakeUptime: 1010)
+    #expect(observedState.unlockedUntil == nil)
+    #expect(policy.decide(observedState, now: afterSleepTime, awakeUptime: 1010) == .delaying(remaining: 290))
 }
 
 @Test("Without an awake clock reading a pending delay never finishes")
 func missingUptimeFailsClosed() {
-    let started = policy.requestingUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
-    let observed = policy.observing(started, now: night.addingTimeInterval(9999))
-    #expect(observed.unlockedUntil == nil)
-    #expect(observed.delayEndsAtUptime != nil)
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let observedState = policy.observing(delayedState, now: night.addingTimeInterval(9999))
+    #expect(observedState.unlockedUntil == nil)
+    #expect(observedState.delayEndsAtUptime != nil)
 }
 
 @Test("A zero delay unlocks at once")
 func zeroDelayUnlocksAtOnce() {
-    let instant = CurfewPolicy(schedule: Schedule(config: CurfewConfig(unlockDelay: 0), calendar: calendar))
-    let result = instant.requestingUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
-    #expect(result.unlockedUntil == night.addingTimeInterval(20 * 60))
-    #expect(result.unlockCount == 1)
-    #expect(result.delayEndsAtUptime == nil)
+    let instantPolicy = CurfewPolicy(schedule: Schedule(config: CurfewConfig(unlockDelay: 0), calendar: calendar))
+    let instantState = instantPolicy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    #expect(instantState.unlockedUntil == night.addingTimeInterval(20 * 60))
+    #expect(instantState.unlockCount == 1)
+    #expect(instantState.delayEndsAtUptime == nil)
 }
 
 @Test("A delay running when the period ends is dropped")
 func periodEndDropsDelay() {
-    let beforeDawn = date(2026, 11, 18, 10, 59)
-    let started = policy.requestingUnlock(state(lastSeen: beforeDawn), now: beforeDawn, awakeUptime: 1000)
-    let afterDawn = date(2026, 11, 18, 11, 1)
-    let observed = policy.observing(started, now: afterDawn, awakeUptime: 1120)
-    #expect(observed.delayEndsAtUptime == nil)
-    #expect(observed.unlockCount == 0)
-    guard case .clear = policy.decide(observed, now: afterDawn, awakeUptime: 1120) else {
+    let beforeDawnTime = date(2026, 11, 18, 10, 59)
+    let delayedState = policy.requestUnlock(state(lastSeen: beforeDawnTime), now: beforeDawnTime, awakeUptime: 1000)
+    let afterDawnTime = date(2026, 11, 18, 11, 1)
+    let observedState = policy.observing(delayedState, now: afterDawnTime, awakeUptime: 1120)
+    #expect(observedState.delayEndsAtUptime == nil)
+    #expect(observedState.unlockCount == 0)
+    guard case .clear = policy.decide(observedState, now: afterDawnTime, awakeUptime: 1120) else {
         Issue.record("expected clear")
         return
     }
@@ -232,27 +232,27 @@ func periodEndDropsDelay() {
 
 @Test("A clock rollback drops the delay and the shield is up for the rollback")
 func rollbackDropsDelay() {
-    let started = policy.requestingUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
-    let rolledBack = policy.observing(started, now: night.addingTimeInterval(-3600), awakeUptime: 1400)
-    #expect(rolledBack.delayEndsAtUptime == nil)
-    #expect(rolledBack.unlockedUntil == nil)
-    #expect(policy.decide(rolledBack, now: night.addingTimeInterval(-3600), awakeUptime: 1400) == .shielded(.clockRolledBack))
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let rolledBackState = policy.observing(delayedState, now: night.addingTimeInterval(-3600), awakeUptime: 1400)
+    #expect(rolledBackState.delayEndsAtUptime == nil)
+    #expect(rolledBackState.unlockedUntil == nil)
+    #expect(policy.decide(rolledBackState, now: night.addingTimeInterval(-3600), awakeUptime: 1400) == .shielded(.clockRolledBack))
 }
 
 @Test("A second request during the delay does not restart or shorten it")
 func repeatedRequestKeepsDelay() {
-    let started = policy.requestingUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
-    let again = policy.requestingUnlock(started, now: night.addingTimeInterval(100), awakeUptime: 1100)
-    #expect(again.delayEndsAtUptime == started.delayEndsAtUptime)
-    #expect(again.unlockCount == 0)
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let repeatedState = policy.requestUnlock(delayedState, now: night.addingTimeInterval(100), awakeUptime: 1100)
+    #expect(repeatedState.delayEndsAtUptime == delayedState.delayEndsAtUptime)
+    #expect(repeatedState.unlockCount == 0)
 }
 
 @Test("The delay is not written to the persisted state")
 func delayIsNotPersisted() throws {
-    let started = policy.requestingUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
-    let data = try CurfewCoding.encoder.encode(started)
-    #expect(!String(decoding: data, as: UTF8.self).contains("delay"))
-    let restored = try CurfewCoding.decoder.decode(CurfewState.self, from: data)
-    #expect(restored.delayEndsAtUptime == nil)
-    #expect(policy.decide(restored, now: night) == .shielded(.schedule(.night)))
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let encodedState = try CurfewCoding.encoder.encode(delayedState)
+    #expect(!String(decoding: encodedState, as: UTF8.self).contains("delay"))
+    let restoredState = try CurfewCoding.decoder.decode(CurfewState.self, from: encodedState)
+    #expect(restoredState.delayEndsAtUptime == nil)
+    #expect(policy.decide(restoredState, now: night) == .shielded(.schedule(.night)))
 }

@@ -157,7 +157,7 @@ public struct CurfewPolicy: Sendable {
     /// starts, or the unlock is immediate when no delay is configured.
     ///
     /// A request while a delay is already running changes nothing.
-    public func requestingUnlock(
+    public func requestUnlock(
         _ state: CurfewState,
         now: Date,
         awakeUptime: TimeInterval
