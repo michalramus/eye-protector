@@ -107,7 +107,6 @@ func lockdownEndUnfreezes() {
 
 @Test("A short gap after the lockdown is free: the frozen config is dropped at the shield fall")
 func shortGapUnfreezes() {
-    // Night 12:00 to 11:00 leaves a one-hour gap, of which the last 30 minutes lock down.
     let shortGapConfig = CurfewConfig(nightStart: TimeOfDay(hour: 12, minute: 0))
     let frozenConfig = FrozenConfig(config: shortGapConfig, until: date(18, 11))
     let resolution = LockdownPolicy.resolveConfig(
@@ -230,7 +229,6 @@ func startupUsesSnapshot() throws {
 
 // MARK: - Lead fits the gap
 
-// Night 12:00 to 11:00 leaves a free hour from 11:00 to 12:00.
 private let oneHourGapConfig = CurfewConfig(nightStart: TimeOfDay(hour: 12, minute: 0))
 
 @Test("A one-hour gap leaves its first 30 minutes free: the lockdown starts 30 minutes before the rise")
@@ -242,7 +240,6 @@ func shortGapShortensLead() {
 
 @Test("A gap under 30 minutes is entirely free")
 func tinyGapIsFree() {
-    // Night 11:20 to 11:00 leaves a free 20 minutes from 11:00.
     let policy = makeLockdownPolicy(CurfewConfig(nightStart: TimeOfDay(hour: 11, minute: 20)))
     #expect(policy.getLockdownEnd(now: date(17, 11, 0)) == nil)
     #expect(policy.getLockdownEnd(now: date(17, 11, 19)) == nil)
@@ -251,7 +248,6 @@ func tinyGapIsFree() {
 
 @Test("A gap of 3 hours or of 2 hours 30 gets the full two-hour lead")
 func longGapKeepsFullLead() {
-    // Night 14:00 to 11:00 leaves 3 hours; night 13:30 leaves 2 hours 30.
     let threeHours = makeLockdownPolicy(CurfewConfig(nightStart: TimeOfDay(hour: 14, minute: 0)))
     #expect(threeHours.getLockdownEnd(now: date(17, 11, 59)) == nil)
     #expect(threeHours.getLockdownEnd(now: date(17, 12, 0)) == date(18, 11))
@@ -283,7 +279,6 @@ func hasFreeTimeDefault() {
 func hasNoFreeTimeWhenAllBlocked() {
     let allDays = CurfewConfig(weekendDays: Set(1...7))
     #expect(!LockdownPolicy.hasFreeTime(allDays, now: date(17, 12), calendar: calendar))
-    // One free minute a day is still free time.
     let fullNight = CurfewConfig(nightStart: TimeOfDay(hour: 0, minute: 0), nightEnd: TimeOfDay(hour: 23, minute: 59), weekendDays: [1, 7])
     #expect(LockdownPolicy.hasFreeTime(fullNight, now: date(17, 12), calendar: calendar))
 }
