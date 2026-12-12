@@ -64,3 +64,19 @@ func requestedWarningLeadIsBounded() {
     #expect(Config(warningLead: 1e9).requestedWarningLead == Config.sessionBounds.upperBound)
     #expect(Config(warningLead: -5).requestedWarningLead == 0)
 }
+
+@Test("Replacing can change the Anki settings")
+func replacingChangesAnkiSettings() {
+    let replaced = Config().replacing(
+        sessionLength: 600,
+        breakLength: 30,
+        warningEnabled: true,
+        launchAtLogin: false,
+        ankiEnabled: true,
+        ankiDeck: "French",
+        ankiCardCount: 7
+    )
+    #expect(replaced.ankiEnabled)
+    #expect(replaced.ankiDeck == "French")
+    #expect(replaced.ankiCardCount == 7)
+}
