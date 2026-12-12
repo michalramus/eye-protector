@@ -39,6 +39,8 @@ public struct AnkiConnectClient: Sendable {
         let escapedDeck = deck
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "*", with: "\\*")
+            .replacingOccurrences(of: "_", with: "\\_")
         return "deck:\"\(escapedDeck)\" is:due"
     }
 

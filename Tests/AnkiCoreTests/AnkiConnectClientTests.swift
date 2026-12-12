@@ -146,3 +146,8 @@ func answerCardsError() async {
         try await client.answerCards([AnkiAnswer(cardId: 1, ease: 3)])
     }
 }
+
+@Test("Search wildcards in the deck name are escaped")
+func findCardsEscapesWildcards() async throws {
+    #expect(try await sendFindCards(deck: "a*b_c") == #"deck:"a\*b\_c" is:due"#)
+}
