@@ -43,3 +43,27 @@ func statusWithoutUnlockDelayDecodes() throws {
     let olderData = try JSONSerialization.data(withJSONObject: fields)
     #expect(try CurfewCoding.decoder.decode(CurfewStatus.self, from: olderData).unlockDelay == nil)
 }
+
+@Test("A cooling status round-trips with its remaining seconds")
+func coolingStatusRoundTrips() throws {
+    let status = CurfewStatus(
+        shield: true,
+        cause: .night,
+        period: .night,
+        cooldownRemaining: 120,
+        grace: 1200,
+        unlockCount: 2,
+        now: Date(timeIntervalSince1970: 1_800_000_000)
+    )
+    let data = try CurfewCoding.encoder.encode(CurfewResponse.status(status))
+    #expect(try CurfewCoding.decoder.decode(CurfewResponse.self, from: data) == .status(status))
+}
+
+@Test("A status from an older daemon without cooldownRemaining decodes as absent")
+func statusWithoutCooldownDecodes() throws {
+    let data = try CurfewCoding.encoder.encode(CurfewStatus.unreachable(now: Date(timeIntervalSince1970: 1_800_000_000)))
+    var fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    fields.removeValue(forKey: "cooldownRemaining")
+    let olderData = try JSONSerialization.data(withJSONObject: fields)
+    #expect(try CurfewCoding.decoder.decode(CurfewStatus.self, from: olderData).cooldownRemaining == nil)
+}
