@@ -60,6 +60,9 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
     /// The daemon could not write its state file. Absent from an older daemon.
     public var hasSaveFailed: Bool?
 
+    /// When the lockdown ends, present only while it runs. Absent from an older daemon.
+    public var lockdownUntil: Date?
+
     /// What one passed challenge buys right now.
     public var grace: TimeInterval
 
@@ -85,6 +88,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         cooldownRemaining: TimeInterval? = nil,
         unlockDelay: TimeInterval? = nil,
         hasSaveFailed: Bool? = nil,
+        lockdownUntil: Date? = nil,
         grace: TimeInterval,
         unlockCount: Int,
         now: Date,
@@ -100,6 +104,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         self.cooldownRemaining = cooldownRemaining
         self.unlockDelay = unlockDelay
         self.hasSaveFailed = hasSaveFailed
+        self.lockdownUntil = lockdownUntil
         self.grace = grace
         self.unlockCount = unlockCount
         self.now = now

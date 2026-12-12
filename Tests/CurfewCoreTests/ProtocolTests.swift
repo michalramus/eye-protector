@@ -77,3 +77,19 @@ func lockdownStatusRoundTrips() throws {
         #expect(try CurfewCoding.decoder.decode(CurfewResponse.self, from: responseData) == .lockdown(until: lockdownEnd))
     }
 }
+
+@Test("A status carries the lockdown end, absent from an older daemon")
+func statusLockdownRoundTrips() throws {
+    let status = CurfewStatus(
+        shield: false,
+        period: .free,
+        lockdownUntil: Date(timeIntervalSince1970: 1_800_000_000),
+        grace: 0,
+        unlockCount: 0,
+        now: Date(timeIntervalSince1970: 1_799_990_000)
+    )
+    let data = try CurfewCoding.encoder.encode(status)
+    #expect(try CurfewCoding.decoder.decode(CurfewStatus.self, from: data) == status)
+    let olderData = try CurfewCoding.encoder.encode(CurfewStatus.unreachable(now: status.now))
+    #expect(try CurfewCoding.decoder.decode(CurfewStatus.self, from: olderData).lockdownUntil == nil)
+}
