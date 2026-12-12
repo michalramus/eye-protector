@@ -144,6 +144,7 @@ struct OverlayView: View {
                 }
                 .disabled(isReviewActive)
                 Button("Quit", action: model.beginQuitChallenge)
+                    .disabled(isReviewActive)
             }
             .buttonStyle(.plain)
             .font(.system(size: 13))
