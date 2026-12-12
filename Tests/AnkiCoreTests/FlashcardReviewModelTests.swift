@@ -39,3 +39,19 @@ func disabledStartsImmediately() {
     #expect(recorder.loadCount == 0)
     #expect(model.phase == .idle)
 }
+
+@Test("Enabled with no due cards starts the session")
+@MainActor
+func emptyLoadStartsSession() async {
+    let recorder = Recorder()
+    let model = makeModel(cards: [], recorder: recorder)
+
+    model.begin(isEnabled: true)
+    #expect(model.phase == .loading)
+    #expect(recorder.startCount == 0)
+    await model.waitForLoad()
+
+    #expect(recorder.startCount == 1)
+    #expect(recorder.submittedBatches.isEmpty)
+    #expect(model.phase == .idle)
+}

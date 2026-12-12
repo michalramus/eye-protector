@@ -26,7 +26,28 @@ public final class FlashcardReviewModel {
         self.startSession = startSession
     }
 
+    private var loadTask: Task<Void, Never>?
+
     public func begin(isEnabled: Bool) {
+        guard phase == .idle else { return }
+        guard isEnabled else {
+            startSession()
+            return
+        }
+        phase = .loading
+        loadTask = Task { [loadCards] in
+            let cards = await loadCards()
+            finishLoading(with: cards)
+        }
+    }
+
+    /// Lets tests wait for the load to settle.
+    func waitForLoad() async {
+        await loadTask?.value
+    }
+
+    private func finishLoading(with cards: [AnkiCard]) {
+        phase = .idle
         startSession()
     }
 }
