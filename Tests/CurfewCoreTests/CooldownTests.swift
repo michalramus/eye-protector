@@ -31,7 +31,7 @@ private func makeEndedGraceState(policy: CurfewPolicy, awakeUptime: TimeInterval
 func graceEndStartsCooldown() {
     let policy = makePolicy()
     let state = makeEndedGraceState(policy: policy)
-    #expect(policy.decide(state, now: graceEnd, awakeUptime: 5000) == .cooling(remaining: 300))
+    #expect(policy.decide(state, now: graceEnd, awakeUptime: 5000) == .cooling(reason: .schedule(.night), remaining: 300))
 }
 
 @Test("After the cooldown on the awake clock the shield offers the challenge")
@@ -39,7 +39,7 @@ func cooldownEndsWithChallenge() {
     let policy = makePolicy()
     let state = makeEndedGraceState(policy: policy)
     let during = policy.observing(state, now: graceEnd.addingTimeInterval(299), awakeUptime: 5299)
-    #expect(policy.decide(during, now: graceEnd.addingTimeInterval(299), awakeUptime: 5299) == .cooling(remaining: 1))
+    #expect(policy.decide(during, now: graceEnd.addingTimeInterval(299), awakeUptime: 5299) == .cooling(reason: .schedule(.night), remaining: 1))
     let afterNow = graceEnd.addingTimeInterval(300)
     let after = policy.observing(during, now: afterNow, awakeUptime: 5300)
     #expect(policy.decide(after, now: afterNow, awakeUptime: 5300) == .shielded(.schedule(.night)))
@@ -51,7 +51,7 @@ func sleepPausesCooldown() {
     let state = makeEndedGraceState(policy: policy)
     let wake = graceEnd.addingTimeInterval(3600)
     let woken = policy.observing(state, now: wake, awakeUptime: 5010)
-    #expect(policy.decide(woken, now: wake, awakeUptime: 5010) == .cooling(remaining: 290))
+    #expect(policy.decide(woken, now: wake, awakeUptime: 5010) == .cooling(reason: .schedule(.night), remaining: 290))
 }
 
 @Test("The first shield of a night has no cooldown")
@@ -69,9 +69,9 @@ func restartRestartsCooldown() throws {
     let data = try CurfewCoding.encoder.encode(state)
     var restarted = try CurfewCoding.decoder.decode(CurfewState.self, from: data)
     let restartNow = graceEnd.addingTimeInterval(210)
-    #expect(policy.decide(restarted, now: restartNow, awakeUptime: 3) == .cooling(remaining: 300))
+    #expect(policy.decide(restarted, now: restartNow, awakeUptime: 3) == .cooling(reason: .schedule(.night), remaining: 300))
     restarted = policy.observing(restarted, now: restartNow, awakeUptime: 3)
-    #expect(policy.decide(restarted, now: restartNow, awakeUptime: 100) == .cooling(remaining: 203))
+    #expect(policy.decide(restarted, now: restartNow, awakeUptime: 100) == .cooling(reason: .schedule(.night), remaining: 203))
 }
 
 @Test("A cooldown of zero offers the challenge as soon as the grace ends")
@@ -119,14 +119,14 @@ func secondGraceGetsCooldown() {
     #expect(state.cooldown == nil)
     let secondEnd = later.addingTimeInterval(20 * 60)
     state = policy.observing(state, now: secondEnd, awakeUptime: 6600)
-    #expect(policy.decide(state, now: secondEnd, awakeUptime: 6600) == .cooling(remaining: 300))
+    #expect(policy.decide(state, now: secondEnd, awakeUptime: 6600) == .cooling(reason: .schedule(.night), remaining: 300))
 }
 
 @Test("Reloading the config mid-cooldown does not change the running cooldown")
 func configChangeKeepsRunningCooldown() {
     let state = makeEndedGraceState(policy: makePolicy())
     let reloaded = makePolicy(cooldown: 60)
-    #expect(reloaded.decide(state, now: graceEnd.addingTimeInterval(100), awakeUptime: 5100) == .cooling(remaining: 200))
+    #expect(reloaded.decide(state, now: graceEnd.addingTimeInterval(100), awakeUptime: 5100) == .cooling(reason: .schedule(.night), remaining: 200))
 }
 
 @Test("A state file without the cooldown marker still decodes")

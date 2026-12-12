@@ -23,12 +23,15 @@ extension ShieldDecision {
         switch decision {
         case .delaying:
             return wasDelaying ? nil : "delay started"
-        case .cooling:
-            return wasCooling ? nil : "cooldown started"
+        case .cooling(let reason, _):
+            guard !wasCooling else { return nil }
+            return wasUp ? "cooldown started" : "shield up (\(reason.text)), cooldown started"
         case .shielded(let reason):
             if delayEnd == .unlockLost { return "unlock lost (state not written)" }
             if delayEnd == .finished { return nil }
-            if wasCooling { return "cooldown finished" }
+            if wasCooling {
+                return reason == .clockRolledBack ? "cooldown cancelled (\(reason.text))" : "cooldown finished"
+            }
             if isCancelled { return "delay cancelled (\(reason.text))" }
             return wasUp && !wasDelaying ? nil : "shield up (\(reason.text))"
         case .clear, .warning:

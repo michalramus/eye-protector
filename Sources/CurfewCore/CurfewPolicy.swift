@@ -99,7 +99,7 @@ public enum ShieldDecision: Equatable, Sendable {
     /// The unlock delay is running and the shield stays up.
     case delaying(remaining: TimeInterval)
     /// A grace ended and the challenge is not offered yet.
-    case cooling(remaining: TimeInterval)
+    case cooling(reason: ShieldReason, remaining: TimeInterval)
 }
 
 /// The curfew rules, as a pure function of state, config and the clock.
@@ -217,7 +217,7 @@ public struct CurfewPolicy: Sendable {
                 return .delaying(remaining: max(0, pendingDelay.endsAtUptime - awakeUptime))
             }
             if let remaining = cooldownRemaining(state, now: now, awakeUptime: awakeUptime) {
-                return .cooling(remaining: remaining)
+                return .cooling(reason: .schedule(period), remaining: remaining)
             }
             return .shielded(.schedule(period))
         }

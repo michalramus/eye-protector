@@ -294,7 +294,7 @@ final class CurfewDaemon: Sendable {
             return makeShieldedStatus(cause: Self.cause(for: reason), challenge: box.challenge?.text, delayRemaining: nil)
         case .delaying(let remaining):
             return makeShieldedStatus(cause: Self.cause(for: .schedule(period)), challenge: nil, delayRemaining: remaining)
-        case .cooling(let remaining):
+        case .cooling(_, let remaining):
             return makeShieldedStatus(
                 cause: Self.cause(for: .schedule(period)), challenge: nil, delayRemaining: nil, cooldownRemaining: remaining)
         case .warning(let raisesAt):
