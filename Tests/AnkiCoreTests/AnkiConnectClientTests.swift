@@ -110,3 +110,39 @@ func cardsInfoDecodes() async throws {
     let params = request["params"] as? [String: Any]
     #expect(params?["cards"] as? [Int] == [7])
 }
+
+@Test("answerCards sends card ids with ease values")
+func answerCardsRequest() async throws {
+    let transport = FakeTransport(replies: [makeReply(#"{"result":[true,true],"error":null}"#)])
+    let client = AnkiConnectClient(transport: transport)
+
+    try await client.answerCards([AnkiAnswer(cardId: 5, ease: 3), AnkiAnswer(cardId: 6, ease: 1)])
+
+    let request = parseJSON(transport.requestBodies[0])
+    #expect(request["action"] as? String == "answerCards")
+    #expect(request["version"] as? Int == 6)
+    let params = request["params"] as? [String: Any]
+    let answers = params?["answers"] as? [[String: Int]]
+    #expect(answers == [["cardId": 5, "ease": 3], ["cardId": 6, "ease": 1]])
+}
+
+@Test("sync sends a version 6 request and accepts a null result")
+func syncRequest() async throws {
+    let transport = FakeTransport(replies: [makeReply(#"{"result":null,"error":null}"#)])
+    let client = AnkiConnectClient(transport: transport)
+
+    try await client.sync()
+
+    let request = parseJSON(transport.requestBodies[0])
+    #expect(request["action"] as? String == "sync")
+    #expect(request["version"] as? Int == 6)
+}
+
+@Test("answerCards surfaces an Anki error")
+func answerCardsError() async {
+    let transport = FakeTransport(replies: [makeReply(#"{"result":null,"error":"unsupported action"}"#)])
+    let client = AnkiConnectClient(transport: transport)
+    await #expect(throws: AnkiError.anki("unsupported action")) {
+        try await client.answerCards([AnkiAnswer(cardId: 1, ease: 3)])
+    }
+}

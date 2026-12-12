@@ -23,6 +23,17 @@ public struct AnkiConnectClient: Sendable {
         try await call("cardsInfo", params: ["cards": cardIds])
     }
 
+    /// Records the grades in Anki. Needs a recent AnkiConnect with `answerCards`.
+    public func answerCards(_ answers: [AnkiAnswer]) async throws {
+        let answerParams = answers.map { ["cardId": $0.cardId, "ease": $0.ease] }
+        let _: Ignored = try await call("answerCards", params: ["answers": answerParams])
+    }
+
+    /// Asks Anki to sync the collection.
+    public func sync() async throws {
+        let _: Ignored = try await call("sync", params: [:])
+    }
+
     private static func makeDueQuery(deck: String) -> String {
         guard !deck.isEmpty else { return "is:due" }
         let escapedDeck = deck
@@ -37,8 +48,9 @@ public struct AnkiConnectClient: Sendable {
             throw AnkiError.invalidResponse
         }
         if let message = reply.error { throw AnkiError.anki(message) }
-        guard let result = reply.result else { throw AnkiError.invalidResponse }
-        return result
+        if let result = reply.result { return result }
+        if let ignored = Ignored() as? Result { return ignored }
+        throw AnkiError.invalidResponse
     }
 
     private func sendRequest(_ action: String, params: [String: Any]) async throws -> Data {
@@ -50,6 +62,12 @@ public struct AnkiConnectClient: Sendable {
         } catch {
             throw AnkiError.transport
         }
+    }
+
+    /// Stands for a result the caller does not read, so any value or null is fine.
+    private struct Ignored: Decodable {
+        init() {}
+        init(from decoder: Decoder) throws {}
     }
 
     private struct Reply<Result: Decodable>: Decodable {

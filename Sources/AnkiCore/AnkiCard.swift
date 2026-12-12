@@ -14,3 +14,14 @@ public struct AnkiCard: Equatable, Sendable, Decodable {
         self.deckName = deckName
     }
 }
+
+/// A grade for one card; `ease` is 1 (Again) to 4 (Easy).
+public struct AnkiAnswer: Equatable, Sendable {
+    public let cardId: Int
+    public let ease: Int
+
+    public init(cardId: Int, ease: Int) {
+        self.cardId = cardId
+        self.ease = ease
+    }
+}
