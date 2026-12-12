@@ -59,6 +59,10 @@ func printStatus() {
         if let delayRemaining = status.delayRemaining {
             print("delay:     \(CurfewStatus.makeCountdownText(remaining: delayRemaining))")
         }
+        if let cooldownRemaining = status.cooldownRemaining {
+            let seconds = Int(cooldownRemaining.rounded(.up))
+            print(String(format: "cooldown:  %02d:%02d", seconds / 60, seconds % 60))
+        }
         if status.hasSaveFailed == true {
             print("problem:   the state file could not be written; retrying")
         }

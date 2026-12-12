@@ -270,13 +270,16 @@ final class CurfewDaemon: Sendable {
         let journalDirectory = resolveJournalDirectory(box.config)
         let hasSaveFailed = box.isUnlockSaveFailing || box.hasStateWriteFailed
 
-        func makeShieldedStatus(cause: ShieldCause, challenge: String?, delayRemaining: TimeInterval?) -> CurfewStatus {
+        func makeShieldedStatus(cause: ShieldCause, challenge: String?, delayRemaining: TimeInterval?, cooldownRemaining: TimeInterval? = nil)
+            -> CurfewStatus
+        {
             CurfewStatus(
                 shield: true,
                 cause: cause,
                 period: period,
                 challenge: challenge,
                 delayRemaining: delayRemaining,
+                cooldownRemaining: cooldownRemaining,
                 unlockDelay: box.config.unlockDelay,
                 hasSaveFailed: hasSaveFailed,
                 grace: grace,
@@ -291,8 +294,9 @@ final class CurfewDaemon: Sendable {
             return makeShieldedStatus(cause: Self.cause(for: reason), challenge: box.challenge?.text, delayRemaining: nil)
         case .delaying(let remaining):
             return makeShieldedStatus(cause: Self.cause(for: .schedule(period)), challenge: nil, delayRemaining: remaining)
-        case .cooling:
-            return makeShieldedStatus(cause: Self.cause(for: .schedule(period)), challenge: nil, delayRemaining: nil)
+        case .cooling(let remaining):
+            return makeShieldedStatus(
+                cause: Self.cause(for: .schedule(period)), challenge: nil, delayRemaining: nil, cooldownRemaining: remaining)
         case .warning(let raisesAt):
             return CurfewStatus(
                 shield: false,
