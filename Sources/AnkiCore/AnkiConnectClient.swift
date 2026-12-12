@@ -9,6 +9,8 @@ public protocol AnkiTransport: Sendable {
 public struct AnkiConnectClient: Sendable {
     /// How long loading cards may take before the flow skips flashcards.
     public static let loadTimeout: Duration = .seconds(3)
+    /// How long recording grades may take.
+    public static let writeTimeout: Duration = .seconds(15)
     /// Sync waits for AnkiWeb, so it needs far longer than loading.
     public static let syncTimeout: Duration = .seconds(60)
 
@@ -31,8 +33,11 @@ public struct AnkiConnectClient: Sendable {
     /// Records the grades in Anki. Needs a recent AnkiConnect with `answerCards`.
     public func answerCards(_ answers: [AnkiAnswer]) async throws {
         let answerParams = answers.map { ["cardId": $0.cardId, "ease": $0.ease] }
-        let recordedFlags: [Bool] = try await call("answerCards", params: ["answers": answerParams])
-        let unrecordedCardIds = zip(answers, recordedFlags).filter { !$0.1 }.map(\.0.cardId)
+        let recordedFlags: [Bool] = try await call(
+            "answerCards", params: ["answers": answerParams], timeout: Self.writeTimeout)
+        let unrecordedCardIds = answers.enumerated()
+            .filter { !(recordedFlags.indices.contains($0.offset) && recordedFlags[$0.offset]) }
+            .map(\.element.cardId)
         if !unrecordedCardIds.isEmpty { throw AnkiError.cardsNotRecorded(unrecordedCardIds) }
     }
 

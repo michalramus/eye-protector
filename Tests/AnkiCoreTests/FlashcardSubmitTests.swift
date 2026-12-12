@@ -74,3 +74,12 @@ func submitStopsOnCancellation() async {
     #expect(transport.requestBodies.compactMap(readAction) == ["answerCards"])
     #expect(failures == [.cancelled])
 }
+
+@Test("Missing result flags count as not recorded")
+func submitTreatsMissingFlagsAsUnrecorded() async {
+    let transport = FakeTransport(replies: [makeReply(#"{"result":[true],"error":null}"#), okReply])
+    let failures = await submitGrades(
+        [AnkiAnswer(cardId: 5, ease: 3), AnkiAnswer(cardId: 6, ease: 1)],
+        client: AnkiConnectClient(transport: transport))
+    #expect(failures == [.cardsNotRecorded([6])])
+}

@@ -181,3 +181,11 @@ func cancellationIsDistinct() async {
         }
     }
 }
+
+@Test("answerCards uses the write timeout")
+func answerCardsTimeout() async throws {
+    let transport = FakeTransport(replies: [makeReply(#"{"result":[true],"error":null}"#)])
+    try await AnkiConnectClient(transport: transport).answerCards([AnkiAnswer(cardId: 1, ease: 3)])
+    #expect(transport.requestTimeouts == [AnkiConnectClient.writeTimeout])
+    #expect(AnkiConnectClient.writeTimeout == .seconds(15))
+}
