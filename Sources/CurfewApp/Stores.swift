@@ -28,18 +28,14 @@ struct StateStore: Sendable {
 /// The config file, owned by root and edited with `sudo` on purpose.
 ///
 /// A config that fails to parse falls back to the default curfew rather than
-/// to no curfew: a stray comma must not be a night off.
+/// to no curfew: a stray comma must not be a night off. A config with no free
+/// time is rejected.
 struct ConfigStore: Sendable {
     let path: String
 
-    func load() -> CurfewConfig {
-        guard
-            let data = FileManager.default.contents(atPath: path),
-            let config = try? CurfewCoding.decoder.decode(CurfewConfig.self, from: data)
-        else {
-            return .default
-        }
-        return config
+    /// The config to use, checked for free time. A file with none is rejected and `previousConfig` stays.
+    func loadAccepted(keeping previousConfig: CurfewConfig, now: Date) -> DiskConfigAcceptance {
+        LockdownPolicy.resolveDiskConfig(read(), keeping: previousConfig, now: now)
     }
 
     func read() -> StoredFile {

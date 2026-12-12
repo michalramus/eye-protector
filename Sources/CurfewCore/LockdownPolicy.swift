@@ -55,18 +55,50 @@ public struct DiskConfigAcceptance: Equatable, Sendable {
     public var isRejected: Bool
 }
 
+/// What a config file amounts to.
+public enum ConfigFileAcceptance: Equatable, Sendable {
+    /// A valid config with free time; a missing file is the default.
+    case accepted(CurfewConfig)
+    case rejectedNoFreeTime
+    /// The file cannot be read or decoded.
+    case unusable
+}
+
 extension LockdownPolicy {
-    /// Takes a loaded disk config, or keeps `previousConfig` when the loaded one has no free time.
-    public static func acceptDiskConfig(
-        _ loadedConfig: CurfewConfig,
+    /// Judges a config file: the one place a config is checked for free time.
+    public static func acceptConfigFile(
+        _ configFile: StoredFile,
+        now: Date,
+        calendar: Calendar = .current
+    ) -> ConfigFileAcceptance {
+        let config: CurfewConfig
+        switch configFile {
+        case .missing:
+            return .accepted(.default)
+        case .unreadable:
+            return .unusable
+        case .contents(let configData):
+            guard let decodedConfig = try? CurfewCoding.decoder.decode(CurfewConfig.self, from: configData) else {
+                return .unusable
+            }
+            config = decodedConfig
+        }
+        return hasFreeTime(config, now: now, calendar: calendar) ? .accepted(config) : .rejectedNoFreeTime
+    }
+
+    /// The disk config to use: the file's, the previous one when the file has no free time,
+    /// or the default when the file is unusable.
+    public static func resolveDiskConfig(
+        _ configFile: StoredFile,
         keeping previousConfig: CurfewConfig,
         now: Date,
         calendar: Calendar = .current
     ) -> DiskConfigAcceptance {
-        if hasFreeTime(loadedConfig, now: now, calendar: calendar) {
-            return DiskConfigAcceptance(config: loadedConfig, isRejected: false)
+        switch acceptConfigFile(configFile, now: now, calendar: calendar) {
+        case .accepted(let config): DiskConfigAcceptance(config: config, isRejected: false)
+        case .rejectedNoFreeTime: DiskConfigAcceptance(config: previousConfig, isRejected: true)
+        case .unusable: DiskConfigAcceptance(config: .default, isRejected: false)
         }
-        return DiskConfigAcceptance(config: previousConfig, isRejected: true)
     }
 }
 
@@ -125,11 +157,13 @@ public enum UninstallDecision: Equatable, Sendable {
     case locked(until: Date)
     /// The files could not be read, so uninstall is refused.
     case undecidable
+    /// The config file has no free time, so the daemon's own config is unknown.
+    case configRejected
 }
 
 extension LockdownPolicy {
     /// Whether uninstall may go ahead, judged from the files alone.
-    /// A missing config is the default, and so is one with no free time; a file that cannot be read or decoded refuses.
+    /// A missing config is the default; a file with no free time, or one that cannot be read or decoded, refuses.
     public static func decideUninstall(
         frozenConfigFile: StoredFile,
         configFile: StoredFile,
@@ -149,16 +183,10 @@ extension LockdownPolicy {
             frozenConfig = decodedConfig
         }
         let diskConfig: CurfewConfig
-        switch configFile {
-        case .missing:
-            diskConfig = .default
-        case .unreadable:
-            return .undecidable
-        case .contents(let configData):
-            guard let decodedConfig = try? CurfewCoding.decoder.decode(CurfewConfig.self, from: configData) else {
-                return .undecidable
-            }
-            diskConfig = acceptDiskConfig(decodedConfig, keeping: .default, now: now, calendar: calendar).config
+        switch acceptConfigFile(configFile, now: now, calendar: calendar) {
+        case .accepted(let config): diskConfig = config
+        case .rejectedNoFreeTime: return .configRejected
+        case .unusable: return .undecidable
         }
         let resolution = resolveConfig(
             frozenConfig: frozenConfig, inForceConfig: frozenConfig?.config ?? diskConfig, diskConfig: diskConfig,
@@ -169,15 +197,13 @@ extension LockdownPolicy {
 
 extension LockdownPolicy {
     /// Picks the config in force when the daemon starts, from the snapshot file and the disk config.
-    /// A disk config with no free time counts as the default.
     /// A snapshot that cannot be read freezes the default config while either config has a lockdown.
     public static func resolveStartupConfig(
         frozenConfigFile: StoredFile,
-        diskConfig loadedConfig: CurfewConfig,
+        diskConfig: CurfewConfig,
         now: Date,
         calendar: Calendar = .current
     ) -> ConfigResolution {
-        let diskConfig = acceptDiskConfig(loadedConfig, keeping: .default, now: now, calendar: calendar).config
         var frozenConfig: FrozenConfig?
         switch frozenConfigFile {
         case .missing:

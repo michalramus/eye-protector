@@ -54,8 +54,7 @@ final class CurfewDaemon: Sendable {
         supervisor = AgentSupervisor(paths: paths)
 
         let now = Date()
-        let loadedConfig = configStore.load()
-        let diskAcceptance = LockdownPolicy.acceptDiskConfig(loadedConfig, keeping: .default, now: now)
+        let diskAcceptance = configStore.loadAccepted(keeping: .default, now: now)
         if diskAcceptance.isRejected {
             log.record("config rejected (no free time)")
         }
@@ -165,11 +164,11 @@ final class CurfewDaemon: Sendable {
         guard modified != box.configModifiedAt else { return }
         box.configModifiedAt = modified
 
-        let acceptance = LockdownPolicy.acceptDiskConfig(configStore.load(), keeping: box.diskConfig, now: now)
-        if acceptance.isRejected {
+        let diskAcceptance = configStore.loadAccepted(keeping: box.diskConfig, now: now)
+        if diskAcceptance.isRejected {
             log.record("config rejected (no free time)")
         }
-        let diskConfig = acceptance.config
+        let diskConfig = diskAcceptance.config
         guard diskConfig != box.diskConfig else { return }
         box.diskConfig = diskConfig
         if let frozenConfig = box.frozenConfig, frozenConfig.config != diskConfig {

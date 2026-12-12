@@ -15,6 +15,8 @@ struct Installer: Sendable {
         case locked(until: Date)
         case lockdownUndecidable
         case noFreeTime
+        case uninstallConfigRejected
+        case configUnusable
 
         var description: String {
             switch self {
@@ -24,6 +26,10 @@ struct Installer: Sendable {
                 "no binary at \(path)"
             case .locked(let lockdownEnd):
                 LockdownPolicy.makeRefusalText(until: lockdownEnd)
+            case .uninstallConfigRejected:
+                "config.json has no free time; fix it to uninstall."
+            case .configUnusable:
+                "config.json cannot be read or does not parse. Fix it and run --install again."
             case .noFreeTime:
                 "config.json blocks every day end to end, so the curfew could never be uninstalled. "
                     + "Leave some free time and run --install again. Install refused."
@@ -49,7 +55,11 @@ struct Installer: Sendable {
         )
         let configStore = ConfigStore(path: paths.config)
         try configStore.writeIfMissing(.default)
-        guard LockdownPolicy.hasFreeTime(configStore.load(), now: Date()) else { throw Failure.noFreeTime }
+        switch LockdownPolicy.acceptConfigFile(configStore.read(), now: Date()) {
+        case .accepted: break
+        case .rejectedNoFreeTime: throw Failure.noFreeTime
+        case .unusable: throw Failure.configUnusable
+        }
 
         try write(daemonPlist(binary: binary), to: paths.daemonPlist)
         try write(agentPlist(binary: binary), to: paths.agentPlist)
@@ -77,6 +87,8 @@ struct Installer: Sendable {
             throw Failure.locked(until: lockdownEnd)
         case .undecidable:
             throw Failure.lockdownUndecidable
+        case .configRejected:
+            throw Failure.uninstallConfigRejected
         }
 
         if let uid = AgentSupervisor.consoleUID() {

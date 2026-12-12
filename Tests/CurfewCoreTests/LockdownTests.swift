@@ -285,30 +285,46 @@ func hasNoFreeTimeWhenAllBlocked() {
 
 private let allBlockedConfig = CurfewConfig(weekendDays: Set(1...7))
 
-@Test("A disk config with free time is accepted")
-func acceptsConfigWithFreeTime() {
-    let acceptance = LockdownPolicy.acceptDiskConfig(
-        laterNightConfig, keeping: .default, now: date(17, 12), calendar: calendar)
-    #expect(acceptance == DiskConfigAcceptance(config: laterNightConfig, isRejected: false))
+@Test("A config file is accepted when missing or valid with free time")
+func acceptsConfigFile() {
+    #expect(LockdownPolicy.acceptConfigFile(.missing, now: date(17, 12), calendar: calendar) == .accepted(.default))
+    #expect(LockdownPolicy.acceptConfigFile(makeConfigFile(laterNightConfig), now: date(17, 12), calendar: calendar)
+        == .accepted(laterNightConfig))
 }
 
-@Test("A disk config with no free time is rejected and the previous one is kept")
-func rejectsAllBlockedConfig() {
-    let acceptance = LockdownPolicy.acceptDiskConfig(
-        allBlockedConfig, keeping: laterNightConfig, now: date(17, 12), calendar: calendar)
-    #expect(acceptance == DiskConfigAcceptance(config: laterNightConfig, isRejected: true))
+@Test("A config file with no free time is rejected")
+func rejectsAllBlockedConfigFile() {
+    #expect(LockdownPolicy.acceptConfigFile(makeConfigFile(allBlockedConfig), now: date(17, 12), calendar: calendar)
+        == .rejectedNoFreeTime)
 }
 
-@Test("An all-blocked config on disk makes uninstall decide on the default config")
-func uninstallIgnoresAllBlockedConfig() {
+@Test("An unreadable or corrupt config file is unusable")
+func corruptConfigFileIsUnusable() {
+    for file in [StoredFile.unreadable, .contents(Data("{not json".utf8))] {
+        #expect(LockdownPolicy.acceptConfigFile(file, now: date(17, 12), calendar: calendar) == .unusable)
+    }
+}
+
+@Test("The disk config keeps the previous one when the file has no free time")
+func diskConfigKeepsPreviousWhenRejected() {
+    let diskAcceptance = LockdownPolicy.resolveDiskConfig(
+        makeConfigFile(allBlockedConfig), keeping: laterNightConfig, now: date(17, 12), calendar: calendar)
+    #expect(diskAcceptance == DiskConfigAcceptance(config: laterNightConfig, isRejected: true))
+}
+
+@Test("The disk config takes a valid file, and the default for a corrupt one")
+func diskConfigTakesFileOrDefault() {
+    #expect(LockdownPolicy.resolveDiskConfig(
+        makeConfigFile(laterNightConfig), keeping: .default, now: date(17, 12), calendar: calendar)
+        == DiskConfigAcceptance(config: laterNightConfig, isRejected: false))
+    #expect(LockdownPolicy.resolveDiskConfig(
+        .contents(Data("{not json".utf8)), keeping: laterNightConfig, now: date(17, 12), calendar: calendar)
+        == DiskConfigAcceptance(config: .default, isRejected: false))
+}
+
+@Test("A config with no free time refuses uninstall, whatever the daemon had before")
+func uninstallRefusesRejectedConfig() {
     #expect(LockdownPolicy.decideUninstall(
         frozenConfigFile: .missing, configFile: makeConfigFile(allBlockedConfig), now: date(17, 12),
-        calendar: calendar) == .allowed)
-}
-
-@Test("At startup an all-blocked disk config and no snapshot start the default config")
-func startupRejectsAllBlockedConfig() {
-    #expect(LockdownPolicy.resolveStartupConfig(
-        frozenConfigFile: .missing, diskConfig: allBlockedConfig, now: date(17, 12), calendar: calendar)
-        == ConfigResolution(config: .default, frozenConfig: nil))
+        calendar: calendar) == .configRejected)
 }
