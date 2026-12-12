@@ -27,7 +27,8 @@ public struct AnkiConnectClient: Sendable {
 
     /// Rendered question, answer and styling for the given cards.
     public func fetchCardsInfo(cardIds: [Int]) async throws -> [AnkiCard] {
-        try await call("cardsInfo", params: ["cards": cardIds])
+        let entries: [LenientCard] = try await call("cardsInfo", params: ["cards": cardIds])
+        return entries.compactMap(\.card)
     }
 
     /// Records the grades in Anki. Needs a recent AnkiConnect with `answerCards`.
@@ -47,8 +48,9 @@ public struct AnkiConnectClient: Sendable {
     }
 
     private static func makeDueQuery(deck: String) -> String {
-        guard !deck.isEmpty else { return "is:due" }
-        let escapedDeck = deck
+        let trimmedDeck = deck.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedDeck.isEmpty else { return "is:due" }
+        let escapedDeck = trimmedDeck
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
             .replacingOccurrences(of: "*", with: "\\*")
@@ -86,6 +88,15 @@ public struct AnkiConnectClient: Sendable {
             throw AnkiError.cancelled
         } catch {
             throw AnkiError.transport
+        }
+    }
+
+    /// A card entry that is nil when it cannot be decoded, such as `{}` for a deleted card.
+    private struct LenientCard: Decodable {
+        let card: AnkiCard?
+
+        init(from decoder: Decoder) throws {
+            card = try? AnkiCard(from: decoder)
         }
     }
 

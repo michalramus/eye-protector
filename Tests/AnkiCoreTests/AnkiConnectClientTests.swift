@@ -189,3 +189,19 @@ func answerCardsTimeout() async throws {
     #expect(transport.requestTimeouts == [AnkiConnectClient.writeTimeout])
     #expect(AnkiConnectClient.writeTimeout == .seconds(15))
 }
+
+@Test("cardsInfo skips entries that cannot be decoded")
+func cardsInfoSkipsBrokenEntries() async throws {
+    let reply = """
+    {"result":[{},{"cardId":7,"question":"Q","answer":"A","css":"","deckName":"D"}],"error":null}
+    """
+    let client = AnkiConnectClient(transport: FakeTransport(replies: [makeReply(reply)]))
+    let cards = try await client.fetchCardsInfo(cardIds: [6, 7])
+    #expect(cards.map(\.cardId) == [7])
+}
+
+@Test("A deck name is trimmed before the query is built")
+func findCardsTrimsDeck() async throws {
+    #expect(try await sendFindCards(deck: "  Spanish \n") == #"deck:"Spanish" is:due"#)
+    #expect(try await sendFindCards(deck: "   ") == "is:due")
+}
