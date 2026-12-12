@@ -99,6 +99,8 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
         case .unlocked:
             shield.model.note = nil
             shield.dismiss()
+        case .delayStarted:
+            shield.model.note = nil
         case .rejected(let reason):
             shield.model.note = reason
         default:
@@ -113,6 +115,7 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
         guard status.shield else {
             shownChallenge = nil
             shield.model.challenge = nil
+            shield.model.countdown = nil
             shield.model.note = nil
             shield.dismiss()
 
@@ -131,7 +134,9 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
         shield.model.headline = Self.headline(for: status)
         shield.model.detail = Self.detail(for: status)
 
-        if let text = status.challenge {
+        switch status.displayMode {
+        case .challenge(let text):
+            shield.model.countdown = nil
             if shownChallenge != text || shield.model.challenge == nil {
                 shownChallenge = text
                 shield.model.challenge = ChallengeModel(
@@ -141,9 +146,15 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
                     self?.submit(text)
                 }
             }
-        } else {
+        case .countdown(let text):
             shownChallenge = nil
             shield.model.challenge = nil
+            shield.model.note = nil
+            shield.model.countdown = text
+        case .blocked, .clear:
+            shownChallenge = nil
+            shield.model.challenge = nil
+            shield.model.countdown = nil
         }
 
         shield.hideWarning()
@@ -169,7 +180,9 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
             "The system clock went backwards. The shield stays up until real time "
                 + "catches up with where the clock used to be."
         default:
-            "Typing the string below buys \(Int(status.grace / 60)) minutes. "
+            status.delayRemaining != nil
+            ? "The unlock is counting down. It pauses while the Mac sleeps."
+            : "Typing the string below buys \(Int(status.grace / 60)) minutes. "
                 + "Bought so far: \(status.unlockCount)."
         }
     }
