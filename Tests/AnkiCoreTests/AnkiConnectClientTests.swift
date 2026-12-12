@@ -65,3 +65,29 @@ func findCardsEscapesQuotes() async throws {
 func findCardsEmptyDeck() async throws {
     #expect(try await sendFindCards(deck: "") == "is:due")
 }
+
+@Test("A non-null error in the reply becomes a typed Anki error")
+func replyErrorIsTyped() async {
+    let transport = FakeTransport(replies: [makeReply(#"{"result":null,"error":"collection is not available"}"#)])
+    let client = AnkiConnectClient(transport: transport)
+    await #expect(throws: AnkiError.anki("collection is not available")) {
+        try await client.findCards(deck: "")
+    }
+}
+
+@Test("A transport failure becomes a typed transport error")
+func transportFailureIsTyped() async {
+    struct Refused: Error {}
+    let client = AnkiConnectClient(transport: FakeTransport(replies: [.failure(Refused())]))
+    await #expect(throws: AnkiError.transport) {
+        try await client.findCards(deck: "")
+    }
+}
+
+@Test("A malformed reply becomes a typed invalid-response error")
+func malformedReplyIsTyped() async {
+    let client = AnkiConnectClient(transport: FakeTransport(replies: [makeReply("not json")]))
+    await #expect(throws: AnkiError.invalidResponse) {
+        try await client.findCards(deck: "")
+    }
+}
