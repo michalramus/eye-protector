@@ -66,8 +66,7 @@ final class OverlayController {
         builtFor = ScreenArrangement.signature
         windows = NSScreen.screens.enumerated().map { index, screen in
             let window = OverlayWindow(screen: screen)
-            // The first screen is the one `present()` makes key, so it is the
-            // one holding the Start button the user is looking at.
+            // The first screen's window shows the flashcard review.
             let host = NSHostingView(
                 rootView: OverlayView(model: model, isMainDisplay: index == 0)
             )

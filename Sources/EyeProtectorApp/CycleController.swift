@@ -1,7 +1,6 @@
 import AnkiCore
 import AppKit
 import EyeProtectorCore
-import os
 import ShieldUI
 
 /// The adapter between the pure `CycleEngine` and the machine: it supplies the
