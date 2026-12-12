@@ -183,9 +183,11 @@ public struct CurfewPolicy: Sendable {
     }
 
     /// Judges a typed string against the challenge on the shield.
+    /// `decision` is the one just made for the same `now` and `awakeUptime`.
     public func submit(
         _ text: String,
         challenge: String?,
+        decision: ShieldDecision,
         state: CurfewState,
         now: Date,
         awakeUptime: TimeInterval
@@ -194,7 +196,7 @@ public struct CurfewPolicy: Sendable {
             SubmitResult(state: state, response: .rejected(reason: reason))
         }
 
-        switch decide(state, now: now, awakeUptime: awakeUptime) {
+        switch decision {
         case .clear, .warning:
             return reject("The shield is not up.")
         case .delaying:
@@ -215,11 +217,8 @@ public struct CurfewPolicy: Sendable {
         }
 
         let requestedState = requestUnlock(state, now: now, awakeUptime: awakeUptime)
-        if requestedState.pendingDelay != nil {
-            return SubmitResult(state: requestedState, response: .delayStarted(remaining: config.unlockDelay))
-        }
         guard let until = requestedState.unlockedUntil else {
-            return reject("The schedule granted no time.")
+            return SubmitResult(state: requestedState, response: .delayStarted(remaining: config.unlockDelay))
         }
         return SubmitResult(state: requestedState, response: .unlocked(until: until))
     }

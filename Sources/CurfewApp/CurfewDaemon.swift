@@ -20,6 +20,7 @@ final class CurfewDaemon: Sendable {
         var persistedAt: Date
         var challenge: Challenge?
         var lastDecision: ShieldDecision?
+        var hasUnlockSaveFailed = false
     }
 
     /// `lastSeen` is what makes a wound-back clock visible, so it is worth
@@ -165,11 +166,8 @@ final class CurfewDaemon: Sendable {
         }
     }
 
-    /// Folds the clock into the state and decides.
-    ///
-    /// A delay that just finished is written before the shield may drop, the
-    /// same rule as `submit`. If the write fails the old state is kept, the
-    /// shield stays up and the next call tries again.
+    /// Folds the clock into the state and returns the decision for it.
+    /// A delay that just finished is saved before the shield may drop; on failure the shield stays up.
     private func advance(
         _ box: inout Box,
         policy: CurfewPolicy,
@@ -179,19 +177,33 @@ final class CurfewDaemon: Sendable {
         let observedState = policy.observing(box.state, now: now, awakeUptime: awakeUptime)
 
         if observedState.unlockCount != box.state.unlockCount, let until = observedState.unlockedUntil {
-            do {
-                try stateStore.save(observedState)
-            } catch {
-                log.record("unlock not recorded: \(error)")
+            guard persistUnlock(&box, observedState, now: now) else {
+                box.state.lastSeen = observedState.lastSeen
                 return policy.decide(box.state, now: now, awakeUptime: awakeUptime)
             }
-            box.persisted = observedState
-            box.persistedAt = now
             log.record("delay finished, unlocked until \(CurfewPolicy.formatShortTime(until)) (#\(observedState.unlockCount))")
         }
 
         box.state = observedState
         return policy.decide(box.state, now: now, awakeUptime: awakeUptime)
+    }
+
+    /// Saves a state that carries a new unlock; false means the shield must stay up.
+    /// A failure is logged once until a save works again.
+    private func persistUnlock(_ box: inout Box, _ unlockedState: CurfewState, now: Date) -> Bool {
+        do {
+            try stateStore.save(unlockedState)
+        } catch {
+            if !box.hasUnlockSaveFailed {
+                log.record("unlock not recorded: \(error)")
+            }
+            box.hasUnlockSaveFailed = true
+            return false
+        }
+        box.hasUnlockSaveFailed = false
+        box.persisted = unlockedState
+        box.persistedAt = now
+        return true
     }
 
     private func persistIfDue(_ box: inout Box, now: Date) {
@@ -222,7 +234,7 @@ final class CurfewDaemon: Sendable {
             case .status:
                 return .status(status(box, policy: policy, decision: decision, now: now))
             case .submit(let text):
-                return submit(text, &box, policy: policy, now: now, awakeUptime: awakeUptime)
+                return submit(text, &box, policy: policy, decision: decision, now: now, awakeUptime: awakeUptime)
             }
         }
     }
@@ -296,29 +308,24 @@ final class CurfewDaemon: Sendable {
         _ text: String,
         _ box: inout Box,
         policy: CurfewPolicy,
+        decision: ShieldDecision,
         now: Date,
         awakeUptime: TimeInterval
     ) -> CurfewResponse {
         let result = policy.submit(
             text,
             challenge: box.challenge?.text,
+            decision: decision,
             state: box.state,
             now: now,
             awakeUptime: awakeUptime
         )
 
-        // Written before the shield is allowed down. If this fails the user
-        // stays blocked, which is the right way round: an unlock nobody
-        // recorded is an unlock that a kill would erase.
-        if result.state.unlockCount != box.state.unlockCount {
-            do {
-                try stateStore.save(result.state)
-            } catch {
-                log.record("unlock not recorded: \(error)")
-                return .rejected(reason: "The state file could not be written.")
-            }
-            box.persisted = result.state
-            box.persistedAt = now
+        // Saved before the shield is allowed down: an unrecorded unlock is one a kill would erase.
+        if result.state.unlockCount != box.state.unlockCount,
+            !persistUnlock(&box, result.state, now: now)
+        {
+            return .rejected(reason: "The state file could not be written.")
         }
 
         box.state = result.state
