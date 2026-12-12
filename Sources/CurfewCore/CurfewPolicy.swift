@@ -23,13 +23,9 @@ public struct CurfewState: Codable, Equatable, Sendable {
 
     public var unlockCount: Int
 
-    /// When the pending unlock delay ends, on the awake clock.
+    /// The unlock delay that is running, if any.
     /// Not persisted: lost on restart.
-    public var delayEndsAtUptime: TimeInterval?
-
-    /// When the blocked period the delay started in ends.
-    /// Not persisted: lost on restart.
-    public var delayPeriodEndsAt: Date?
+    public var pendingDelay: PendingDelay?
 
     private enum CodingKeys: String, CodingKey {
         case unlockedUntil
@@ -43,16 +39,22 @@ public struct CurfewState: Codable, Equatable, Sendable {
         lastSeen: Date,
         clockRolledBack: Bool = false,
         unlockCount: Int = 0,
-        delayEndsAtUptime: TimeInterval? = nil,
-        delayPeriodEndsAt: Date? = nil
+        pendingDelay: PendingDelay? = nil
     ) {
-        self.delayEndsAtUptime = delayEndsAtUptime
-        self.delayPeriodEndsAt = delayPeriodEndsAt
+        self.pendingDelay = pendingDelay
         self.unlockedUntil = unlockedUntil
         self.lastSeen = lastSeen
         self.clockRolledBack = clockRolledBack
         self.unlockCount = unlockCount
     }
+}
+
+public struct PendingDelay: Equatable, Sendable {
+    /// When the delay ends, on the awake clock.
+    public var endsAtUptime: TimeInterval
+
+    /// When the blocked period the delay started in ends.
+    public var periodEndsAt: Date?
 }
 
 public enum ShieldReason: Equatable, Sendable {
@@ -108,17 +110,15 @@ public struct CurfewPolicy: Sendable {
             // The grace that was running when the clock moved goes with it.
             // Without this, winding back an hour is an hour of free time.
             updated.unlockedUntil = nil
-            updated.delayEndsAtUptime = nil
-            updated.delayPeriodEndsAt = nil
+            updated.pendingDelay = nil
         } else if state.clockRolledBack, now >= state.lastSeen {
             updated.clockRolledBack = false
         }
 
-        if let delayEnd = updated.delayEndsAtUptime {
-            if schedule.period(at: now) == .free || updated.delayPeriodEndsAt.map({ now >= $0 }) == true {
-                updated.delayEndsAtUptime = nil
-                updated.delayPeriodEndsAt = nil
-            } else if awakeUptime >= delayEnd {
+        if let pendingDelay = updated.pendingDelay {
+            if schedule.period(at: now) == .free || pendingDelay.periodEndsAt.map({ now >= $0 }) == true {
+                updated.pendingDelay = nil
+            } else if awakeUptime >= pendingDelay.endsAtUptime {
                 updated = unlocked(updated, now: now)
             }
         }
@@ -148,8 +148,8 @@ public struct CurfewPolicy: Sendable {
         }
 
         guard let until = state.unlockedUntil, until > now else {
-            if let delayEnd = state.delayEndsAtUptime {
-                return .delaying(remaining: max(0, delayEnd - awakeUptime))
+            if let pendingDelay = state.pendingDelay {
+                return .delaying(remaining: max(0, pendingDelay.endsAtUptime - awakeUptime))
             }
             return .shielded(.schedule(period))
         }
@@ -166,12 +166,14 @@ public struct CurfewPolicy: Sendable {
     ) -> CurfewState {
         guard !state.clockRolledBack, schedule.period(at: now) != .free else { return state }
         if let graceEnd = state.unlockedUntil, graceEnd > now { return state }
-        guard state.delayEndsAtUptime == nil else { return state }
+        guard state.pendingDelay == nil else { return state }
         guard config.unlockDelay > 0 else { return unlocked(state, now: now) }
-        var updated = state
-        updated.delayEndsAtUptime = awakeUptime + config.unlockDelay
-        updated.delayPeriodEndsAt = schedule.nextShieldFall(after: now)
-        return updated
+        var delayedState = state
+        delayedState.pendingDelay = PendingDelay(
+            endsAtUptime: awakeUptime + config.unlockDelay,
+            periodEndsAt: schedule.nextShieldFall(after: now)
+        )
+        return delayedState
     }
 
     /// The state with a grace running from now.
@@ -180,8 +182,7 @@ public struct CurfewPolicy: Sendable {
         let period = schedule.period(at: now)
         updated.unlockedUntil = now.addingTimeInterval(schedule.grace(for: period))
         updated.unlockCount += 1
-        updated.delayEndsAtUptime = nil
-        updated.delayPeriodEndsAt = nil
+        updated.pendingDelay = nil
         updated.lastSeen = max(state.lastSeen, now)
         return updated
     }

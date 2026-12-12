@@ -186,7 +186,7 @@ func delayEndStartsGrace() {
     let observedState = policy.observing(delayedState, now: delayEndTime, awakeUptime: 1300)
     #expect(observedState.unlockedUntil == delayEndTime.addingTimeInterval(20 * 60))
     #expect(observedState.unlockCount == 1)
-    #expect(observedState.delayEndsAtUptime == nil)
+    #expect(observedState.pendingDelay == nil)
     #expect(policy.decide(observedState, now: delayEndTime, awakeUptime: 1300) == .clear(nextRise: delayEndTime.addingTimeInterval(20 * 60)))
 }
 
@@ -205,7 +205,7 @@ func zeroDelayUnlocksAtOnce() {
     let instantState = instantPolicy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
     #expect(instantState.unlockedUntil == night.addingTimeInterval(20 * 60))
     #expect(instantState.unlockCount == 1)
-    #expect(instantState.delayEndsAtUptime == nil)
+    #expect(instantState.pendingDelay == nil)
 }
 
 @Test("A delay running when the period ends is dropped")
@@ -214,7 +214,7 @@ func periodEndDropsDelay() {
     let delayedState = policy.requestUnlock(state(lastSeen: beforeDawnTime), now: beforeDawnTime, awakeUptime: 1000)
     let afterDawnTime = date(2026, 11, 18, 11, 1)
     let observedState = policy.observing(delayedState, now: afterDawnTime, awakeUptime: 1120)
-    #expect(observedState.delayEndsAtUptime == nil)
+    #expect(observedState.pendingDelay == nil)
     #expect(observedState.unlockCount == 0)
     guard case .clear = policy.decide(observedState, now: afterDawnTime, awakeUptime: 1120) else {
         Issue.record("expected clear")
@@ -226,7 +226,7 @@ func periodEndDropsDelay() {
 func rollbackDropsDelay() {
     let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
     let rolledBackState = policy.observing(delayedState, now: night.addingTimeInterval(-3600), awakeUptime: 1400)
-    #expect(rolledBackState.delayEndsAtUptime == nil)
+    #expect(rolledBackState.pendingDelay == nil)
     #expect(rolledBackState.unlockedUntil == nil)
     #expect(policy.decide(rolledBackState, now: night.addingTimeInterval(-3600), awakeUptime: 1400) == .shielded(.clockRolledBack))
 }
@@ -235,7 +235,7 @@ func rollbackDropsDelay() {
 func repeatedRequestKeepsDelay() {
     let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
     let repeatedState = policy.requestUnlock(delayedState, now: night.addingTimeInterval(100), awakeUptime: 1100)
-    #expect(repeatedState.delayEndsAtUptime == delayedState.delayEndsAtUptime)
+    #expect(repeatedState.pendingDelay == delayedState.pendingDelay)
     #expect(repeatedState.unlockCount == 0)
 }
 
@@ -245,7 +245,7 @@ func delayIsNotPersisted() throws {
     let encodedState = try CurfewCoding.encoder.encode(delayedState)
     #expect(!String(decoding: encodedState, as: UTF8.self).contains("delay"))
     let restoredState = try CurfewCoding.decoder.decode(CurfewState.self, from: encodedState)
-    #expect(restoredState.delayEndsAtUptime == nil)
+    #expect(restoredState.pendingDelay == nil)
     #expect(policy.decide(restoredState, now: night, awakeUptime: 1000) == .shielded(.schedule(.night)))
 }
 
@@ -278,7 +278,7 @@ func requestDuringGraceIsNoOp() {
 @Test("A running grace is not hidden by a leftover delay")
 func graceBeatsLeftoverDelay() {
     var mixedState = state(unlockedUntil: night.addingTimeInterval(600), lastSeen: night)
-    mixedState.delayEndsAtUptime = 1300
+    mixedState.pendingDelay = PendingDelay(endsAtUptime: 1300, periodEndsAt: nil)
     guard case .clear = policy.decide(mixedState, now: night, awakeUptime: 1000) else {
         Issue.record("expected clear")
         return
@@ -296,7 +296,7 @@ func runningDelayBeatsZeroDelayRequest() {
 func delayDoesNotCarryIntoLaterPeriod() {
     let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
     let observedState = policy.observing(delayedState, now: weekend, awakeUptime: 1010)
-    #expect(observedState.delayEndsAtUptime == nil)
+    #expect(observedState.pendingDelay == nil)
     #expect(observedState.unlockedUntil == nil)
     #expect(policy.decide(observedState, now: weekend, awakeUptime: 1010) == .shielded(.schedule(.weekend)))
 }
@@ -310,5 +310,5 @@ func delayEndingInFreePeriodDoesNotUnlock() {
     let observedState = reloadedPolicy.observing(delayedState, now: delayEndTime, awakeUptime: 1300)
     #expect(observedState.unlockCount == 0)
     #expect(observedState.unlockedUntil == nil)
-    #expect(observedState.delayEndsAtUptime == nil)
+    #expect(observedState.pendingDelay == nil)
 }
