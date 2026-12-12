@@ -60,6 +60,11 @@ struct Installer: Sendable {
         case .rejectedNoFreeTime: throw Failure.noFreeTime
         case .unusable: throw Failure.configUnusable
         }
+        // A snapshot with no end would lock the machine for good.
+        let frozenConfigStore = FrozenConfigStore(path: paths.frozenConfig)
+        if LockdownPolicy.isUnendingSnapshot(frozenConfigStore.read()) {
+            try frozenConfigStore.remove()
+        }
 
         try write(daemonPlist(binary: binary), to: paths.daemonPlist)
         try write(agentPlist(binary: binary), to: paths.agentPlist)
