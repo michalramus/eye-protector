@@ -177,7 +177,7 @@ final class CurfewDaemon: Sendable {
         let observedState = policy.observing(box.state, now: now, awakeUptime: awakeUptime)
 
         if observedState.unlockCount != box.state.unlockCount, let until = observedState.unlockedUntil {
-            guard persistUnlock(&box, observedState, now: now) else {
+            guard persistUnlock(&box, observedState, now: now, isRetried: true) else {
                 box.state.lastSeen = observedState.lastSeen
                 return policy.decide(box.state, now: now, awakeUptime: awakeUptime)
             }
@@ -189,18 +189,18 @@ final class CurfewDaemon: Sendable {
     }
 
     /// Saves a state that carries a new unlock; false means the shield must stay up.
-    /// A failure is logged once until a save works again.
-    private func persistUnlock(_ box: inout Box, _ unlockedState: CurfewState, now: Date) -> Bool {
+    /// A retried save logs a failure once per streak; a submit logs every failure.
+    private func persistUnlock(_ box: inout Box, _ unlockedState: CurfewState, now: Date, isRetried: Bool) -> Bool {
         do {
             try stateStore.save(unlockedState)
         } catch {
-            if !box.hasUnlockSaveFailed {
+            if !isRetried || !box.hasUnlockSaveFailed {
                 log.record("unlock not recorded: \(error)")
             }
-            box.hasUnlockSaveFailed = true
+            if isRetried { box.hasUnlockSaveFailed = true }
             return false
         }
-        box.hasUnlockSaveFailed = false
+        if isRetried { box.hasUnlockSaveFailed = false }
         box.persisted = unlockedState
         box.persistedAt = now
         return true
@@ -323,7 +323,7 @@ final class CurfewDaemon: Sendable {
 
         // Saved before the shield is allowed down: an unrecorded unlock is one a kill would erase.
         if result.state.unlockCount != box.state.unlockCount,
-            !persistUnlock(&box, result.state, now: now)
+            !persistUnlock(&box, result.state, now: now, isRetried: false)
         {
             return .rejected(reason: "The state file could not be written.")
         }
