@@ -10,7 +10,11 @@ extension ShieldDecision {
     }
 
     /// The event-log line for a change of decision, or nil when nothing worth logging happened.
-    public static func makeAnnouncement(from previous: ShieldDecision?, to decision: ShieldDecision) -> String? {
+    public static func makeAnnouncement(
+        from previous: ShieldDecision?,
+        to decision: ShieldDecision,
+        hasDelayFinished: Bool = false
+    ) -> String? {
         let wasUp = previous?.isShieldUp ?? false
         let wasDelaying = if case .delaying? = previous { true } else { false }
 
@@ -21,6 +25,7 @@ extension ShieldDecision {
             if wasDelaying { return "delay cancelled (\(reason.text))" }
             return wasUp ? nil : "shield up (\(reason.text))"
         case .clear, .warning:
+            if wasDelaying && !hasDelayFinished { return "delay cancelled (period ended)" }
             return wasUp ? "shield down" : nil
         }
     }

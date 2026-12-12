@@ -32,7 +32,7 @@ func staysQuietWhileDelaying() {
 
 @Test("The shield going down after a delay is announced once")
 func announcesShieldDownAfterDelay() {
-    #expect(ShieldDecision.makeAnnouncement(from: .delaying(remaining: 0), to: clearDecision) == "shield down")
+    #expect(ShieldDecision.makeAnnouncement(from: .delaying(remaining: 0), to: clearDecision, hasDelayFinished: true) == "shield down")
 }
 
 @Test("A first look at a clear screen says nothing")
@@ -48,4 +48,9 @@ func staysQuietClearToWarning() {
 @Test("A delay that ends in a shield, not in a clear, is a cancel and not a shield rising")
 func announcesDelayCancelled() {
     #expect(ShieldDecision.makeAnnouncement(from: .delaying(remaining: 5), to: .shielded(.clockRolledBack)) == "delay cancelled (clock rolled back)")
+}
+
+@Test("A delay that vanishes without finishing is a cancel because the period ended")
+func announcesDelayCancelledByPeriodEnd() {
+    #expect(ShieldDecision.makeAnnouncement(from: .delaying(remaining: 50), to: clearDecision) == "delay cancelled (period ended)")
 }
