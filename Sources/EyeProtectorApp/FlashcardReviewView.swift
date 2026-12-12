@@ -10,6 +10,11 @@ struct FlashcardReviewView: View {
         ("Again", 1), ("Hard", 2), ("Good", 3), ("Easy", 4),
     ]
 
+    private func isShowingAnswer(_ state: FlashcardSession.State) -> Bool {
+        if case .showingAnswer = state { return true }
+        return false
+    }
+
     var body: some View {
         VStack(spacing: 20) {
             Text(model.progressText)
@@ -19,14 +24,19 @@ struct FlashcardReviewView: View {
 
             if let state = model.session?.state {
                 switch state {
-                case .showingQuestion(let card):
-                    CardWebView(card: card, html: card.question)
+                case .showingQuestion(let card), .showingAnswer(let card):
+                    // One web view for both sides, so it is updated in place.
+                    CardWebView(card: card, html: isShowingAnswer(state) ? card.answer : card.question)
+                default:
+                    EmptyView()
+                }
+                switch state {
+                case .showingQuestion:
                     Button("Show answer", action: model.revealAnswer)
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                         .keyboardShortcut(.space, modifiers: [])
-                case .showingAnswer(let card):
-                    CardWebView(card: card, html: card.answer)
+                case .showingAnswer:
                     HStack(spacing: 12) {
                         ForEach(Self.grades, id: \.ease) { grade in
                             Button("\(grade.title) (\(grade.ease))") {
@@ -46,7 +56,33 @@ struct FlashcardReviewView: View {
     }
 }
 
+/// Compiles the remote-content block list once and shares it.
+@MainActor
+private enum RemoteContentBlocker {
+    private static let encodedRules =
+        #"[{"trigger":{"url-filter":"^https?://"},"action":{"type":"block"}}]"#
+    private static var compileTask: Task<WKContentRuleList?, Never>?
+
+    /// Nil when the list cannot be built; callers must then not load remote-capable HTML.
+    static func ruleList() async -> WKContentRuleList? {
+        if let compileTask { return await compileTask.value }
+        let task = Task { @MainActor () -> WKContentRuleList? in
+            let store = WKContentRuleListStore.default()
+            if let existing = try? await store?.contentRuleList(forIdentifier: "BlockRemote") {
+                return existing
+            }
+            return try? await store?.compileContentRuleList(
+                forIdentifier: "BlockRemote",
+                encodedContentRuleList: encodedRules
+            )
+        }
+        compileTask = task
+        return await task.value
+    }
+}
+
 /// Renders card HTML on a dark background, with scripts and navigation off.
+/// If remote content cannot be blocked, only the card's text is shown.
 private struct CardWebView: NSViewRepresentable {
     let card: AnkiCard
     let html: String
@@ -61,46 +97,62 @@ private struct CardWebView: NSViewRepresentable {
         webView.setValue(false, forKey: "drawsBackground")
         context.coordinator.webView = webView
         Task { @MainActor in
-            let blockRemote = #"[{"trigger":{"url-filter":"^https?://"},"action":{"type":"block"}}]"#
-            let ruleList = try? await WKContentRuleListStore.default().compileContentRuleList(
-                forIdentifier: "BlockRemote",
-                encodedContentRuleList: blockRemote
-            )
+            let ruleList = await RemoteContentBlocker.ruleList()
             if let ruleList { webView.configuration.userContentController.add(ruleList) }
-            context.coordinator.markReady()
+            context.coordinator.markReady(isBlockingRemote: ruleList != nil)
         }
         return webView
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
-        let document = """
-            <html><head><meta charset="utf-8"><style>\(card.css.replacingOccurrences(of: "</", with: "<\\/"))</style>
+        context.coordinator.show(css: card.css, html: html)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        weak var webView: WKWebView?
+        private var pendingCss = ""
+        private var pendingHtml = ""
+        private var lastDocument = ""
+        private var isReady = false
+        private var isBlockingRemote = false
+
+        func show(css: String, html: String) {
+            pendingCss = css
+            pendingHtml = html
+            loadIfReady()
+        }
+
+        func markReady(isBlockingRemote: Bool) {
+            self.isBlockingRemote = isBlockingRemote
+            isReady = true
+            loadIfReady()
+        }
+
+        private func loadIfReady() {
+            guard isReady else { return }
+            let document = Self.makeDocument(
+                css: isBlockingRemote ? pendingCss : "",
+                html: isBlockingRemote ? pendingHtml : Self.plainText(of: pendingHtml)
+            )
+            guard document != lastDocument else { return }
+            lastDocument = document
+            webView?.loadHTMLString(document, baseURL: nil)
+        }
+
+        private static func plainText(of html: String) -> String {
+            html.replacing(/<[^>]*>/, with: "").replacingOccurrences(of: "<", with: "&lt;")
+        }
+
+        private static func makeDocument(css: String, html: String) -> String {
+            """
+            <html><head><meta charset="utf-8"><style>\(css.replacingOccurrences(of: "</", with: "<\\/"))</style>
             <style>
             html, body, .card { background: transparent !important; color: #f2f2f2 !important; }
             body { font-size: 24px; text-align: center; margin: 24px; }
             a { color: #8ab4ff !important; }
             </style></head><body><div class="card">\(html)</div></body></html>
             """
-        context.coordinator.show(document)
-    }
-
-    final class Coordinator: NSObject, WKNavigationDelegate {
-        weak var webView: WKWebView?
-        private var lastDocument = ""
-        private var isReady = false
-
-        /// Loads wait until the remote-content block list is installed.
-        func show(_ document: String) {
-            guard document != lastDocument else { return }
-            lastDocument = document
-            guard isReady else { return }
-            webView?.loadHTMLString(document, baseURL: nil)
-        }
-
-        func markReady() {
-            isReady = true
-            guard !lastDocument.isEmpty else { return }
-            webView?.loadHTMLString(lastDocument, baseURL: nil)
         }
 
         func webView(
