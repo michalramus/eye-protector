@@ -55,3 +55,52 @@ func emptyLoadStartsSession() async {
     #expect(recorder.submittedBatches.isEmpty)
     #expect(model.phase == .idle)
 }
+
+@Test("Reviewing all cards submits every grade, then starts the session")
+@MainActor
+func reviewSubmitsThenStarts() async {
+    let recorder = Recorder()
+    let model = makeModel(cards: sampleCards, recorder: recorder)
+
+    model.begin(isEnabled: true)
+    await model.waitForLoad()
+
+    #expect(model.phase == .reviewing)
+    #expect(model.progressText == "1/2")
+    #expect(model.session?.state == .showingQuestion(sampleCards[0]))
+    #expect(recorder.startCount == 0)
+
+    model.revealAnswer()
+    #expect(model.session?.state == .showingAnswer(sampleCards[0]))
+    model.grade(ease: 3)
+    #expect(model.progressText == "2/2")
+    #expect(recorder.submittedBatches.isEmpty)
+
+    model.revealAnswer()
+    model.grade(ease: 1)
+
+    #expect(recorder.submittedBatches == [[
+        AnkiAnswer(cardId: 1, ease: 3),
+        AnkiAnswer(cardId: 2, ease: 1),
+    ]])
+    #expect(recorder.startCount == 1)
+    #expect(model.phase == .idle)
+    #expect(model.session == nil)
+}
+
+@Test("A second begin while loading or reviewing is ignored")
+@MainActor
+func doubleBeginIgnored() async {
+    let recorder = Recorder()
+    let model = makeModel(cards: sampleCards, recorder: recorder)
+
+    model.begin(isEnabled: true)
+    model.begin(isEnabled: true)
+    await model.waitForLoad()
+    model.begin(isEnabled: true)
+    model.begin(isEnabled: false)
+
+    #expect(recorder.loadCount == 1)
+    #expect(recorder.startCount == 0)
+    #expect(model.phase == .reviewing)
+}

@@ -11,6 +11,14 @@ public final class FlashcardReviewModel {
     }
 
     public private(set) var phase: Phase = .idle
+    public private(set) var session: FlashcardSession?
+    private var totalCardCount = 0
+
+    /// "1/2" style position of the card being shown.
+    public var progressText: String {
+        guard let session else { return "" }
+        return "\(min(session.answers.count + 1, totalCardCount))/\(totalCardCount)"
+    }
 
     private let loadCards: @Sendable () async -> [AnkiCard]
     private let submitAnswers: @MainActor ([AnkiAnswer]) -> Void
@@ -47,6 +55,28 @@ public final class FlashcardReviewModel {
     }
 
     private func finishLoading(with cards: [AnkiCard]) {
+        guard !cards.isEmpty else {
+            phase = .idle
+            startSession()
+            return
+        }
+        totalCardCount = cards.count
+        session = FlashcardSession(cards: cards)
+        phase = .reviewing
+    }
+
+    public func revealAnswer() {
+        guard phase == .reviewing else { return }
+        session?.revealAnswer()
+    }
+
+    public func grade(ease: Int) {
+        guard phase == .reviewing, var nextSession = session else { return }
+        nextSession.grade(ease: ease)
+        session = nextSession
+        guard nextSession.state == .finished else { return }
+        submitAnswers(nextSession.answers)
+        session = nil
         phase = .idle
         startSession()
     }
