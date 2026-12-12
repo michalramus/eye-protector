@@ -234,7 +234,7 @@ final class CurfewDaemon: Sendable {
             case .status:
                 return .status(status(box, policy: policy, decision: decision, now: now))
             case .submit(let text):
-                return submit(text, &box, policy: policy, decision: decision, now: now, awakeUptime: awakeUptime)
+                return submit(text, &box, policy: policy, now: now, awakeUptime: awakeUptime)
             }
         }
     }
@@ -309,14 +309,12 @@ final class CurfewDaemon: Sendable {
         _ text: String,
         _ box: inout Box,
         policy: CurfewPolicy,
-        decision: ShieldDecision,
         now: Date,
         awakeUptime: TimeInterval
     ) -> CurfewResponse {
         let result = policy.submit(
             text,
             challenge: box.challenge?.text,
-            decision: decision,
             state: box.state,
             now: now,
             awakeUptime: awakeUptime

@@ -79,6 +79,7 @@ length.
 - It is held in memory only. Restarting the daemon drops it: the shield stays
   up with a fresh challenge, and the delay starts over once that is typed.
 - It is also dropped when the blocked period ends or the clock goes backwards.
+- Typing never lifts a clock-rollback shield: that would make the date setting the cheapest bypass.
 - `unlockDelay` 0 gives the old immediate unlock.
 
 ## Journal

@@ -22,8 +22,7 @@ private func submitWith(
     now: Date,
     awakeUptime: TimeInterval
 ) -> SubmitResult {
-    let decision = policy.decide(state, now: now, awakeUptime: awakeUptime)
-    return policy.submit(text, challenge: challenge, decision: decision, state: state, now: now, awakeUptime: awakeUptime)
+    return policy.submit(text, challenge: challenge, state: state, now: now, awakeUptime: awakeUptime)
 }
 
 private func nightState() -> CurfewState {
@@ -81,4 +80,12 @@ func zeroDelayUnlocks() {
     let result = submitWith(instantPolicy, "abc", challenge: "abc", state: nightState(), now: night, awakeUptime: 1000)
     #expect(result.response == .unlocked(until: night.addingTimeInterval(20 * 60)))
     #expect(result.state.unlockCount == 1)
+}
+
+@Test("A second unlock after an earlier grace has run out starts a delay")
+func secondUnlockStartsDelay() {
+    let expiredState = CurfewState(unlockedUntil: night.addingTimeInterval(-60), lastSeen: night, unlockCount: 1)
+    let result = submitWith(policy, "abc", challenge: "abc", state: expiredState, now: night, awakeUptime: 1000)
+    #expect(result.response == .delayStarted(remaining: 300))
+    #expect(result.state.pendingDelay != nil)
 }

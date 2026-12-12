@@ -183,11 +183,9 @@ public struct CurfewPolicy: Sendable {
     }
 
     /// Judges a typed string against the challenge on the shield.
-    /// `decision` is the one just made for the same `now` and `awakeUptime`.
     public func submit(
         _ text: String,
         challenge: String?,
-        decision: ShieldDecision,
         state: CurfewState,
         now: Date,
         awakeUptime: TimeInterval
@@ -196,14 +194,12 @@ public struct CurfewPolicy: Sendable {
             SubmitResult(state: state, response: .rejected(reason: reason))
         }
 
-        switch decision {
+        switch decide(state, now: now, awakeUptime: awakeUptime) {
         case .clear, .warning:
             return reject("The shield is not up.")
         case .delaying:
             return reject("An unlock is already counting down.")
         case .shielded(.clockRolledBack):
-            // Typing cannot buy back time that was taken off the clock: that
-            // would make the date setting the cheapest bypass in the design.
             return reject(
                 "The system clock was moved backwards. "
                     + "The shield lifts once real time passes \(Self.formatShortTime(state.lastSeen))."
@@ -217,10 +213,10 @@ public struct CurfewPolicy: Sendable {
         }
 
         let requestedState = requestUnlock(state, now: now, awakeUptime: awakeUptime)
-        guard let until = requestedState.unlockedUntil else {
+        if requestedState.pendingDelay != nil {
             return SubmitResult(state: requestedState, response: .delayStarted(remaining: config.unlockDelay))
         }
-        return SubmitResult(state: requestedState, response: .unlocked(until: until))
+        return SubmitResult(state: requestedState, response: .unlocked(until: requestedState.unlockedUntil ?? now))
     }
 
     /// A date as "Tue 22:00", for messages and the event log.
