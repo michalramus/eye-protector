@@ -269,3 +269,21 @@ func uninstallInShortGap() {
         frozenConfigFile: .missing, configFile: configFile, now: date(17, 11, 30), calendar: calendar)
         == .locked(until: date(18, 11)))
 }
+
+// MARK: - Config validation
+
+@Test("A config with some free time has free time")
+func hasFreeTimeDefault() {
+    #expect(LockdownPolicy.hasFreeTime(.default, now: date(17, 12), calendar: calendar))
+    #expect(LockdownPolicy.hasFreeTime(.default, now: date(17, 18), calendar: calendar))
+    #expect(LockdownPolicy.hasFreeTime(.default, now: date(21, 12), calendar: calendar))
+}
+
+@Test("A config that blocks every day end to end has no free time")
+func hasNoFreeTimeWhenAllBlocked() {
+    let allDays = CurfewConfig(weekendDays: Set(1...7))
+    #expect(!LockdownPolicy.hasFreeTime(allDays, now: date(17, 12), calendar: calendar))
+    // One free minute a day is still free time.
+    let fullNight = CurfewConfig(nightStart: TimeOfDay(hour: 0, minute: 0), nightEnd: TimeOfDay(hour: 23, minute: 59), weekendDays: [1, 7])
+    #expect(LockdownPolicy.hasFreeTime(fullNight, now: date(17, 12), calendar: calendar))
+}

@@ -48,6 +48,14 @@ public struct LockdownPolicy: Sendable {
     }
 }
 
+extension LockdownPolicy {
+    /// Whether the config leaves any free time, so a lockdown can end.
+    public static func hasFreeTime(_ config: CurfewConfig, now: Date, calendar: Calendar = .current) -> Bool {
+        let schedule = Schedule(config: config, calendar: calendar)
+        return schedule.period(at: now) == .free || schedule.nextShieldFall(after: now) != nil
+    }
+}
+
 /// The config held fixed during a lockdown, and when the lockdown ends.
 public struct FrozenConfig: Codable, Equatable, Sendable {
     public var config: CurfewConfig
