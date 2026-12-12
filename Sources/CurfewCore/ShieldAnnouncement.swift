@@ -4,7 +4,7 @@ extension ShieldDecision {
     /// Whether the shield is on screen. A running unlock delay keeps it up.
     public var isShieldUp: Bool {
         switch self {
-        case .shielded, .delaying: true
+        case .shielded, .delaying, .cooling: true
         case .clear, .warning: false
         }
     }
@@ -22,6 +22,8 @@ extension ShieldDecision {
         switch decision {
         case .delaying:
             return wasDelaying ? nil : "delay started"
+        case .cooling:
+            return nil
         case .shielded(let reason):
             if delayEnd == .unlockLost { return "unlock lost (state not written)" }
             if delayEnd == .finished { return nil }
