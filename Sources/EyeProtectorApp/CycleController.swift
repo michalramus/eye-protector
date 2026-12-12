@@ -63,6 +63,7 @@ final class CycleController {
         overlay.model.onStart = { [weak self] in
             guard let self else { return }
             review.begin(isEnabled: engine.config.ankiEnabled)
+            overlay.makeMainWindowKey()
         }
         // Both of these fire only after the retype challenge has been
         // completed; the Overlay owns that interaction.

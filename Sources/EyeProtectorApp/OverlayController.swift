@@ -43,6 +43,10 @@ final class OverlayController {
         isPresented = true
     }
 
+    func makeMainWindowKey() {
+        windows.first?.makeKey()
+    }
+
     func dismiss() {
         isPresented = false
         for window in windows {
@@ -67,6 +71,12 @@ final class OverlayController {
         windows = NSScreen.screens.enumerated().map { index, screen in
             let window = OverlayWindow(screen: screen)
             // The first screen's window shows the flashcard review.
+            if index != 0 {
+                // Keyboard shortcuts of the review only work from the main display's window.
+                window.canBecomeKeyHandler = { [model] in
+                    MainActor.assumeIsolated { model.review?.phase ?? .idle == .idle }
+                }
+            }
             let host = NSHostingView(
                 rootView: OverlayView(model: model, isMainDisplay: index == 0)
             )
