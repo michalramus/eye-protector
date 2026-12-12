@@ -54,7 +54,12 @@ final class CurfewDaemon: Sendable {
         supervisor = AgentSupervisor(paths: paths)
 
         let now = Date()
-        let diskConfig = configStore.load()
+        let loadedConfig = configStore.load()
+        let diskAcceptance = LockdownPolicy.acceptDiskConfig(loadedConfig, keeping: .default, now: now)
+        if diskAcceptance.isRejected {
+            log.record("config rejected (no free time)")
+        }
+        let diskConfig = diskAcceptance.config
         let resolution = LockdownPolicy.resolveStartupConfig(
             frozenConfigFile: frozenConfigStore.read(), diskConfig: diskConfig, now: now)
         let state = stateStore.load(now: now)
@@ -133,7 +138,7 @@ final class CurfewDaemon: Sendable {
 
     private func tick(now: Date) {
         box.withLock { box in
-            reloadConfigIfChanged(&box)
+            reloadConfigIfChanged(&box, now: now)
             applyLockdown(&box, now: now)
 
             let policy = Self.policy(for: box.config)
@@ -154,12 +159,17 @@ final class CurfewDaemon: Sendable {
     }
 
     /// Reads the disk config when its file changed. During a lockdown the change waits.
-    private func reloadConfigIfChanged(_ box: inout Box) {
+    /// A config with no free time is rejected and the previous one stays.
+    private func reloadConfigIfChanged(_ box: inout Box, now: Date) {
         let modified = configStore.modifiedAt()
         guard modified != box.configModifiedAt else { return }
         box.configModifiedAt = modified
 
-        let diskConfig = configStore.load()
+        let acceptance = LockdownPolicy.acceptDiskConfig(configStore.load(), keeping: box.diskConfig, now: now)
+        if acceptance.isRejected {
+            log.record("config rejected (no free time)")
+        }
+        let diskConfig = acceptance.config
         guard diskConfig != box.diskConfig else { return }
         box.diskConfig = diskConfig
         if let frozenConfig = box.frozenConfig, frozenConfig.config != diskConfig {

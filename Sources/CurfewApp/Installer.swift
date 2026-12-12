@@ -14,6 +14,7 @@ struct Installer: Sendable {
         case missingBinary(String)
         case locked(until: Date)
         case lockdownUndecidable
+        case noFreeTime
 
         var description: String {
             switch self {
@@ -23,6 +24,9 @@ struct Installer: Sendable {
                 "no binary at \(path)"
             case .locked(let lockdownEnd):
                 LockdownPolicy.makeRefusalText(until: lockdownEnd)
+            case .noFreeTime:
+                "config.json blocks every day end to end, so the curfew could never be uninstalled. "
+                    + "Leave some free time and run --install again. Install refused."
             case .lockdownUndecidable:
                 "cannot tell whether the lockdown is running: the daemon does not answer "
                     + "and the config or its frozen copy cannot be read. Uninstall refused."
@@ -43,7 +47,9 @@ struct Installer: Sendable {
             withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o755, .ownerAccountID: 0, .groupOwnerAccountID: 0]
         )
-        try ConfigStore(path: paths.config).writeIfMissing(.default)
+        let configStore = ConfigStore(path: paths.config)
+        try configStore.writeIfMissing(.default)
+        guard LockdownPolicy.hasFreeTime(configStore.load(), now: Date()) else { throw Failure.noFreeTime }
 
         try write(daemonPlist(binary: binary), to: paths.daemonPlist)
         try write(agentPlist(binary: binary), to: paths.agentPlist)
