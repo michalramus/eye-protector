@@ -292,3 +292,10 @@ func graceBeatsLeftoverDelay() {
         return
     }
 }
+
+@Test("A running delay wins over a request after the delay is reloaded to zero")
+func runningDelayBeatsZeroDelayRequest() {
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let instantPolicy = CurfewPolicy(schedule: Schedule(config: CurfewConfig(unlockDelay: 0), calendar: calendar))
+    #expect(instantPolicy.requestUnlock(delayedState, now: night, awakeUptime: 1100) == delayedState)
+}
