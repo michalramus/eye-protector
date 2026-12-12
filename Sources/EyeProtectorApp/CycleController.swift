@@ -49,11 +49,8 @@ final class CycleController {
             Self.logger.error("Anki write failed: \(String(describing: failure))")
         }
         let review = FlashcardReviewModel(
-            loadCards: { [weak self] in
-                let settings = await MainActor.run {
-                    (deck: self?.engine.config.ankiDeck ?? "", count: self?.engine.config.ankiCardCount ?? 0)
-                }
-                return await loadFlashcards(client: ankiClient, deck: settings.deck, count: settings.count)
+            loadCards: { deck, count in
+                await loadFlashcards(client: ankiClient, deck: deck, count: count)
             },
             submitAnswer: { answer in ankiQueue.enqueueAnswer(answer) },
             syncAnki: { ankiQueue.enqueueSync() },
@@ -62,7 +59,8 @@ final class CycleController {
         overlay.model.review = review
         overlay.model.onStart = { [weak self] in
             guard let self else { return }
-            review.begin(isEnabled: engine.config.ankiEnabled)
+            let config = engine.config
+            review.begin(isEnabled: config.ankiEnabled, deck: config.ankiDeck, count: config.ankiCardCount)
             overlay.makeMainWindowKey()
         }
         // Both of these fire only after the retype challenge has been

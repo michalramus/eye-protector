@@ -15,13 +15,17 @@ private final class Recorder {
     var submittedAnswers: [AnkiAnswer] = []
     var syncCount = 0
     var loadCount = 0
+    var loadRequests: [String] = []
 }
 
 @MainActor
 private func makeModel(cards: [AnkiCard], recorder: Recorder) -> FlashcardReviewModel {
     FlashcardReviewModel(
-        loadCards: {
-            await MainActor.run { recorder.loadCount += 1 }
+        loadCards: { deck, count in
+            await MainActor.run {
+                recorder.loadCount += 1
+                recorder.loadRequests.append("\(deck)/\(count)")
+            }
             return cards
         },
         submitAnswer: { answer in
@@ -42,7 +46,7 @@ func disabledStartsImmediately() {
     let recorder = Recorder()
     let model = makeModel(cards: sampleCards, recorder: recorder)
 
-    model.begin(isEnabled: false)
+    model.begin(isEnabled: false, deck: "D", count: 2)
 
     #expect(recorder.startCount == 1)
     #expect(recorder.loadCount == 0)
@@ -55,7 +59,7 @@ func emptyLoadStartsSession() async {
     let recorder = Recorder()
     let model = makeModel(cards: [], recorder: recorder)
 
-    model.begin(isEnabled: true)
+    model.begin(isEnabled: true, deck: "D", count: 2)
     #expect(model.phase == .loading)
     #expect(recorder.startCount == 0)
     await model.waitForLoad()
@@ -72,7 +76,7 @@ func reviewSubmitsEachGradeThenSyncs() async {
     let recorder = Recorder()
     let model = makeModel(cards: sampleCards, recorder: recorder)
 
-    model.begin(isEnabled: true)
+    model.begin(isEnabled: true, deck: "D", count: 2)
     await model.waitForLoad()
 
     #expect(model.phase == .reviewing)
@@ -106,13 +110,25 @@ func doubleBeginIgnored() async {
     let recorder = Recorder()
     let model = makeModel(cards: sampleCards, recorder: recorder)
 
-    model.begin(isEnabled: true)
-    model.begin(isEnabled: true)
+    model.begin(isEnabled: true, deck: "D", count: 2)
+    model.begin(isEnabled: true, deck: "D", count: 2)
     await model.waitForLoad()
-    model.begin(isEnabled: true)
-    model.begin(isEnabled: false)
+    model.begin(isEnabled: true, deck: "D", count: 2)
+    model.begin(isEnabled: false, deck: "D", count: 2)
 
     #expect(recorder.loadCount == 1)
     #expect(recorder.startCount == 0)
     #expect(model.phase == .reviewing)
+}
+
+@Test("The loader receives the deck and card count given to begin")
+@MainActor
+func loaderGetsDeckAndCount() async {
+    let recorder = Recorder()
+    let model = makeModel(cards: [], recorder: recorder)
+
+    model.begin(isEnabled: true, deck: "Spanish", count: 5)
+    await model.waitForLoad()
+
+    #expect(recorder.loadRequests == ["Spanish/5"])
 }

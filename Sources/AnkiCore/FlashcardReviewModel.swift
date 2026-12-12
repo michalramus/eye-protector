@@ -20,13 +20,13 @@ public final class FlashcardReviewModel {
         return "\(min(session.answers.count + 1, totalCardCount))/\(totalCardCount)"
     }
 
-    private let loadCards: @Sendable () async -> [AnkiCard]
+    private let loadCards: @Sendable (String, Int) async -> [AnkiCard]
     private let submitAnswer: @MainActor (AnkiAnswer) -> Void
     private let syncAnki: @MainActor () -> Void
     private let startSession: @MainActor () -> Void
 
     public init(
-        loadCards: @escaping @Sendable () async -> [AnkiCard],
+        loadCards: @escaping @Sendable (String, Int) async -> [AnkiCard],
         submitAnswer: @escaping @MainActor (AnkiAnswer) -> Void,
         syncAnki: @escaping @MainActor () -> Void,
         startSession: @escaping @MainActor () -> Void
@@ -39,7 +39,7 @@ public final class FlashcardReviewModel {
 
     private var loadTask: Task<Void, Never>?
 
-    public func begin(isEnabled: Bool) {
+    public func begin(isEnabled: Bool, deck: String, count: Int) {
         guard phase == .idle else { return }
         guard isEnabled else {
             startSession()
@@ -47,7 +47,7 @@ public final class FlashcardReviewModel {
         }
         phase = .loading
         loadTask = Task { [loadCards] in
-            let cards = await loadCards()
+            let cards = await loadCards(deck, count)
             finishLoading(with: cards)
         }
     }
