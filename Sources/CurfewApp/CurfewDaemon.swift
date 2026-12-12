@@ -336,7 +336,7 @@ final class CurfewDaemon: Sendable {
         let period = policy.schedule.period(at: now)
         let grace = policy.schedule.grace(for: period)
         let journalDirectory = resolveJournalDirectory(box.config)
-        let hasSaveFailed = box.isUnlockSaveFailing || box.hasStateWriteFailed
+        let hasSaveFailed = box.isUnlockSaveFailing || box.hasStateWriteFailed || box.hasFrozenConfigWriteFailed
         let lockdownUntil = box.frozenConfig?.until
 
         func makeShieldedStatus(cause: ShieldCause, challenge: String?, delayRemaining: TimeInterval?, cooldownRemaining: TimeInterval? = nil)

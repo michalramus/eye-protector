@@ -57,7 +57,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
     /// Seconds of awake time between a passed challenge and the unlock. Absent from an older daemon.
     public var unlockDelay: TimeInterval?
 
-    /// The daemon could not write its state file. Absent from an older daemon.
+    /// The daemon could not write its state or frozen config file. Absent from an older daemon.
     public var hasSaveFailed: Bool?
 
     /// When the lockdown ends, present only while it runs. Absent from an older daemon.
