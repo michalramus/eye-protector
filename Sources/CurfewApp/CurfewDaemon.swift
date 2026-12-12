@@ -20,7 +20,8 @@ final class CurfewDaemon: Sendable {
         var persistedAt: Date
         var challenge: Challenge?
         var lastDecision: ShieldDecision?
-        var hasUnlockSaveFailed = false
+        var isUnlockSaveFailing = false
+        var hasStateWriteFailed = false
     }
 
     /// `lastSeen` is what makes a wound-back clock visible, so it is worth
@@ -121,10 +122,11 @@ final class CurfewDaemon: Sendable {
 
             let policy = Self.policy(for: box.config)
             let awakeUptime = ProcessInfo.processInfo.systemUptime
-            let decision = advance(&box, policy: policy, now: now, awakeUptime: awakeUptime)
+            let hasDelayFinished = advance(&box, policy: policy, now: now, awakeUptime: awakeUptime)
+            let decision = policy.decide(box.state, now: now, awakeUptime: awakeUptime)
 
             issueOrRetireChallenge(&box, decision: decision)
-            announce(&box, decision: decision)
+            announce(&box, decision: decision, hasDelayFinished: hasDelayFinished)
             persistIfDue(&box, now: now)
         }
     }
@@ -159,51 +161,50 @@ final class CurfewDaemon: Sendable {
         }
     }
 
-    private func announce(_ box: inout Box, decision: ShieldDecision) {
+    private func announce(_ box: inout Box, decision: ShieldDecision, hasDelayFinished: Bool = false) {
         defer { box.lastDecision = decision }
-        if let line = ShieldDecision.makeAnnouncement(from: box.lastDecision, to: decision) {
+        if let line = ShieldDecision.makeAnnouncement(from: box.lastDecision, to: decision, hasDelayFinished: hasDelayFinished) {
             log.record(line)
         }
     }
 
-    /// Folds the clock into the state and returns the decision for it.
-    /// A delay that just finished is saved before the shield may drop; on failure the shield stays up.
+    /// Folds the clock into the state and returns whether a delay finished into grace.
+    /// The grace is saved first; if that fails the old state stays and the shield stays up.
     private func advance(
         _ box: inout Box,
         policy: CurfewPolicy,
         now: Date,
         awakeUptime: TimeInterval
-    ) -> ShieldDecision {
+    ) -> Bool {
+        let wasUnlockSaveFailing = box.isUnlockSaveFailing
+        box.isUnlockSaveFailing = false
         let observedState = policy.observing(box.state, now: now, awakeUptime: awakeUptime)
 
-        if observedState.unlockCount != box.state.unlockCount, let until = observedState.unlockedUntil {
-            guard persistUnlock(&box, observedState, now: now, isRetried: true) else {
-                box.state.lastSeen = observedState.lastSeen
-                return policy.decide(box.state, now: now, awakeUptime: awakeUptime)
+        guard observedState.unlockCount != box.state.unlockCount, let unlockedUntilDate = observedState.unlockedUntil else {
+            box.state = observedState
+            return false
+        }
+
+        do {
+            try stateStore.save(observedState)
+        } catch {
+            box.isUnlockSaveFailing = true
+            if !wasUnlockSaveFailing {
+                log.record("unlock not recorded: \(error)")
             }
-            log.record("delay finished, unlocked until \(CurfewPolicy.formatShortTime(until)) (#\(observedState.unlockCount))")
+            box.state.lastSeen = observedState.lastSeen
+            return false
         }
 
         box.state = observedState
-        return policy.decide(box.state, now: now, awakeUptime: awakeUptime)
+        markPersisted(&box, observedState, now: now)
+        log.record("delay finished, unlocked until \(CurfewPolicy.formatShortTime(unlockedUntilDate)) (#\(observedState.unlockCount))")
+        return true
     }
 
-    /// Saves a state that carries a new unlock; false means the shield must stay up.
-    /// A retried save logs a failure once per streak; a submit logs every failure.
-    private func persistUnlock(_ box: inout Box, _ unlockedState: CurfewState, now: Date, isRetried: Bool) -> Bool {
-        do {
-            try stateStore.save(unlockedState)
-        } catch {
-            if !isRetried || !box.hasUnlockSaveFailed {
-                log.record("unlock not recorded: \(error)")
-            }
-            if isRetried { box.hasUnlockSaveFailed = true }
-            return false
-        }
-        if isRetried { box.hasUnlockSaveFailed = false }
-        box.persisted = unlockedState
+    private func markPersisted(_ box: inout Box, _ savedState: CurfewState, now: Date) {
+        box.persisted = savedState
         box.persistedAt = now
-        return true
     }
 
     private func persistIfDue(_ box: inout Box, now: Date) {
@@ -213,10 +214,13 @@ final class CurfewDaemon: Sendable {
 
         do {
             try stateStore.save(box.state)
-            box.persisted = box.state
-            box.persistedAt = now
+            markPersisted(&box, box.state, now: now)
+            box.hasStateWriteFailed = false
         } catch {
-            log.record("state write failed: \(error)")
+            if !box.hasStateWriteFailed {
+                log.record("state write failed: \(error)")
+            }
+            box.hasStateWriteFailed = true
         }
     }
 
@@ -227,7 +231,7 @@ final class CurfewDaemon: Sendable {
         let awakeUptime = ProcessInfo.processInfo.systemUptime
         return box.withLock { box in
             let policy = Self.policy(for: box.config)
-            let decision = advance(&box, policy: policy, now: now, awakeUptime: awakeUptime)
+            let decision = policy.decide(box.state, now: now, awakeUptime: awakeUptime)
             issueOrRetireChallenge(&box, decision: decision)
 
             switch request {
@@ -257,7 +261,7 @@ final class CurfewDaemon: Sendable {
                 challenge: challenge,
                 delayRemaining: delayRemaining,
                 unlockDelay: box.config.unlockDelay,
-                hasSaveFailed: box.hasUnlockSaveFailed,
+                hasSaveFailed: box.isUnlockSaveFailing,
                 grace: grace,
                 unlockCount: box.state.unlockCount,
                 now: now,
@@ -321,21 +325,25 @@ final class CurfewDaemon: Sendable {
             awakeUptime: awakeUptime
         )
 
-        // Saved before the shield is allowed down: an unrecorded unlock is one a kill would erase.
-        if result.state.unlockCount != box.state.unlockCount,
-            !persistUnlock(&box, result.state, now: now, isRetried: false)
-        {
-            return .rejected(reason: "The state file could not be written.")
+        // Saved before the shield may drop.
+        if result.state.unlockCount != box.state.unlockCount {
+            do {
+                try stateStore.save(result.state)
+            } catch {
+                log.record("unlock not recorded: \(error)")
+                return .rejected(reason: "The state file could not be written.")
+            }
+            markPersisted(&box, result.state, now: now)
         }
 
         box.state = result.state
         switch result.response {
-        case .unlocked(let until):
+        case .unlocked(let unlockedUntilDate):
             box.challenge = nil
-            log.record("unlocked until \(CurfewPolicy.formatShortTime(until)) (#\(result.state.unlockCount))")
+            log.record("unlocked until \(CurfewPolicy.formatShortTime(unlockedUntilDate)) (#\(result.state.unlockCount))")
         case .delayStarted(let remaining):
             box.challenge = nil
-            // Announced here so a delay that ends between ticks is still logged; the next tick stays quiet.
+            // Logs the delay now so a delay that ends between ticks is not missed.
             announce(&box, decision: .delaying(remaining: remaining))
         case .status, .rejected:
             break
