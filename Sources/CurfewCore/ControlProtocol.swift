@@ -51,6 +51,9 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
     /// Seconds of awake time between a passed challenge and the unlock.
     public var unlockDelay: TimeInterval
 
+    /// The daemon could not write the state file when a delay finished, so the shield stays up and it retries.
+    public var hasSaveFailed: Bool
+
     /// What one passed challenge buys right now.
     public var grace: TimeInterval
 
@@ -74,6 +77,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         raisesAt: Date? = nil,
         delayRemaining: TimeInterval? = nil,
         unlockDelay: TimeInterval = 0,
+        hasSaveFailed: Bool = false,
         grace: TimeInterval,
         unlockCount: Int,
         now: Date,
@@ -87,6 +91,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         self.raisesAt = raisesAt
         self.delayRemaining = delayRemaining
         self.unlockDelay = unlockDelay
+        self.hasSaveFailed = hasSaveFailed
         self.grace = grace
         self.unlockCount = unlockCount
         self.now = now
@@ -95,7 +100,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case shield, cause, period, challenge, warning, raisesAt, delayRemaining
-        case unlockDelay, grace, unlockCount, now, journalDirectory
+        case unlockDelay, hasSaveFailed, grace, unlockCount, now, journalDirectory
     }
 
     public init(from decoder: any Decoder) throws {
@@ -108,6 +113,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         raisesAt = try container.decodeIfPresent(Date.self, forKey: .raisesAt)
         delayRemaining = try container.decodeIfPresent(TimeInterval.self, forKey: .delayRemaining)
         unlockDelay = try container.decodeIfPresent(TimeInterval.self, forKey: .unlockDelay) ?? 0
+        hasSaveFailed = try container.decodeIfPresent(Bool.self, forKey: .hasSaveFailed) ?? false
         grace = try container.decode(TimeInterval.self, forKey: .grace)
         unlockCount = try container.decode(Int.self, forKey: .unlockCount)
         now = try container.decode(Date.self, forKey: .now)

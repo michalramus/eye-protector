@@ -23,7 +23,7 @@ extension CurfewStatus {
 }
 
 extension CurfewStatus {
-    /// The countdown line, rounded up so it never reads 00:00 while the shield is up.
+    /// The countdown line, with the remaining seconds rounded up.
     public static func makeCountdownText(remaining: TimeInterval) -> String {
         let seconds = Int(max(0, remaining).rounded(.up))
         return String(format: "Unlocking in %02d:%02d", seconds / 60, seconds % 60)
@@ -39,6 +39,9 @@ extension CurfewStatus {
             return "The system clock went backwards. The shield stays up until real time "
                 + "catches up with where the clock used to be."
         default:
+            if hasSaveFailed {
+                return "The state file could not be written; retrying."
+            }
             if delayRemaining != nil {
                 return "The unlock is counting down. It pauses while the Mac sleeps."
             }

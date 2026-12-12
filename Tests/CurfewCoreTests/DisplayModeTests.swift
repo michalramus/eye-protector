@@ -40,7 +40,7 @@ func clearMode() {
     #expect(status(shield: false).displayMode == .clear)
 }
 
-@Test("The countdown rounds up so it never reads 00:00 before the shield drops")
+@Test("The countdown rounds the remaining seconds up")
 func countdownRoundsUp() {
     #expect(status(delayRemaining: 0.4).displayMode == .countdown("Unlocking in 00:01"))
     #expect(status(delayRemaining: 300).displayMode == .countdown("Unlocking in 05:00"))
@@ -85,4 +85,20 @@ func detailWhileCounting() {
 func detailSpecialCauses() {
     #expect(detailStatus(unlockDelay: 300, cause: .clockRolledBack).detail.hasPrefix("The system clock went backwards."))
     #expect(detailStatus(unlockDelay: 300, cause: .daemonUnreachable).detail.hasPrefix("The curfew daemon is not answering"))
+}
+
+@Test("A failed state write is told instead of a silent countdown")
+func detailWhenSaveFailed() {
+    var failedStatus = detailStatus(unlockDelay: 300, delayRemaining: 0)
+    failedStatus.hasSaveFailed = true
+    #expect(failedStatus.detail == "The state file could not be written; retrying.")
+}
+
+@Test("A status from an older daemon without hasSaveFailed decodes as not failed")
+func statusWithoutSaveFailedDecodes() throws {
+    let data = try CurfewCoding.encoder.encode(detailStatus(unlockDelay: 300))
+    var fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    fields.removeValue(forKey: "hasSaveFailed")
+    let olderData = try JSONSerialization.data(withJSONObject: fields)
+    #expect(try CurfewCoding.decoder.decode(CurfewStatus.self, from: olderData).hasSaveFailed == false)
 }
