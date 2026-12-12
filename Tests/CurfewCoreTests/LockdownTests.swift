@@ -39,3 +39,25 @@ func lockdownDuringNight() {
     #expect(policy.getLockdownEnd(now: date(17, 22)) == date(18, 11))
     #expect(policy.getLockdownEnd(now: date(18, 3)) == date(18, 11))
 }
+
+@Test("Friday night runs into the weekend and the lockdown lasts until Monday's shield fall")
+func lockdownFridayIntoWeekend() {
+    let policy = makeLockdownPolicy()
+    #expect(policy.getLockdownEnd(now: date(20, 18)) == date(23, 11))
+    #expect(policy.getLockdownEnd(now: date(22, 12)) == date(23, 11))
+}
+
+@Test("After the shield falls there is no lockdown")
+func noLockdownAfterShieldFall() {
+    let policy = makeLockdownPolicy()
+    #expect(!policy.isLockdownActive(now: date(18, 11)))
+    #expect(!policy.isLockdownActive(now: date(23, 11)))
+}
+
+@Test("A config with no blocked periods never locks down")
+func noLockdownWithoutBlockedPeriods() {
+    let time = TimeOfDay(hour: 20, minute: 0)
+    let policy = makeLockdownPolicy(CurfewConfig(nightStart: time, nightEnd: time, weekendDays: []))
+    #expect(!policy.isLockdownActive(now: date(17, 19)))
+    #expect(!policy.isLockdownActive(now: date(21, 12)))
+}
