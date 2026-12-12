@@ -65,3 +65,26 @@ func loaderTimesOut() async {
     #expect(cards.isEmpty)
     #expect(ContinuousClock.now - started < .seconds(5))
 }
+
+private struct StubbornTransport: AnkiTransport {
+    func send(_ body: Data, timeout: Duration) async throws -> Data {
+        // Ignores cancellation: a plain blocking sleep wrapped in a continuation.
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 3) { continuation.resume() }
+        }
+        return Data()
+    }
+}
+
+@Test("Loader returns promptly even if the transport ignores cancellation")
+func loaderTimesOutDespiteStubbornTransport() async {
+    let started = ContinuousClock.now
+    let cards = await loadFlashcards(
+        client: AnkiConnectClient(transport: StubbornTransport()),
+        deck: "D",
+        count: 2,
+        timeout: .milliseconds(100)
+    )
+    #expect(cards.isEmpty)
+    #expect(ContinuousClock.now - started < .seconds(1))
+}
