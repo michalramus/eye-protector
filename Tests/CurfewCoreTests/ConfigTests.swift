@@ -154,3 +154,26 @@ func statusJournalDirectory() throws {
     let stripped = try JSONSerialization.data(withJSONObject: object)
     #expect(try CurfewCoding.decoder.decode(CurfewStatus.self, from: stripped).journalDirectory == nil)
 }
+
+// MARK: - unlockDelay
+
+@Test("The unlock delay defaults to five minutes, also when the key is missing")
+func unlockDelayDefaults() throws {
+    #expect(CurfewConfig.default.unlockDelay == 300)
+    #expect(try decode("{}").unlockDelay == 300)
+}
+
+@Test("The unlock delay is clamped to its bounds, zero stays zero")
+func unlockDelayClamps() throws {
+    #expect(CurfewConfig(unlockDelay: -5).unlockDelay == 0)
+    #expect(CurfewConfig(unlockDelay: 0).unlockDelay == 0)
+    #expect(CurfewConfig(unlockDelay: 99_999).unlockDelay == 3600)
+    #expect(try decode(#"{"unlockDelay":99999}"#).unlockDelay == 3600)
+}
+
+@Test("The unlock delay round-trips")
+func unlockDelayRoundTrips() throws {
+    let config = CurfewConfig(unlockDelay: 90)
+    let data = try JSONEncoder().encode(config)
+    #expect(try JSONDecoder().decode(CurfewConfig.self, from: data).unlockDelay == 90)
+}

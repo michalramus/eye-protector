@@ -11,6 +11,7 @@ import Foundation
 /// rest of the policy.
 public struct CurfewConfig: Equatable, Sendable {
     public static let graceBounds: ClosedRange<TimeInterval> = 60...(4 * 3600)
+    public static let unlockDelayBounds: ClosedRange<TimeInterval> = 0...3600
     public static let challengeBounds: ClosedRange<Int> = 10...1000
 
     /// The night block runs from `nightStart` to `nightEnd` and is allowed to
@@ -35,6 +36,10 @@ public struct CurfewConfig: Equatable, Sendable {
 
     public let challengeLength: Int
 
+    /// Awake time between a passed challenge and the shield dropping. Zero
+    /// unlocks at once.
+    public let unlockDelay: TimeInterval
+
     /// Folder holding the journal entries. Nil switches the journal off.
     public let journalDirectory: String?
 
@@ -46,6 +51,7 @@ public struct CurfewConfig: Equatable, Sendable {
         weekendGrace: TimeInterval = 30 * 60,
         warningLead: TimeInterval = 120,
         challengeLength: Int = 200,
+        unlockDelay: TimeInterval = 300,
         journalDirectory: String? = nil
     ) {
         self.nightStart = nightStart
@@ -60,6 +66,7 @@ public struct CurfewConfig: Equatable, Sendable {
             max(Self.challengeBounds.lowerBound, challengeLength),
             Self.challengeBounds.upperBound
         )
+        self.unlockDelay = unlockDelay.clamped(to: Self.unlockDelayBounds)
         self.journalDirectory = journalDirectory
     }
 
@@ -75,6 +82,7 @@ extension CurfewConfig: Codable {
         case weekendGrace
         case warningLead
         case challengeLength
+        case unlockDelay
         case journalDirectory
     }
 
@@ -96,6 +104,8 @@ extension CurfewConfig: Codable {
                 ?? fallback.warningLead,
             challengeLength: try container.decodeIfPresent(Int.self, forKey: .challengeLength)
                 ?? fallback.challengeLength,
+            unlockDelay: try container.decodeIfPresent(TimeInterval.self, forKey: .unlockDelay)
+                ?? fallback.unlockDelay,
             journalDirectory: try container.decodeIfPresent(String.self, forKey: .journalDirectory)
         )
     }
