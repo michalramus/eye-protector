@@ -60,7 +60,7 @@ public struct PendingDelay: Equatable, Sendable {
 /// What a submit did to the state, and what the agent is told about it.
 public struct SubmitResult: Equatable, Sendable {
     public var state: CurfewState
-    public var response: CurfewResponse
+    public var outcome: SubmitOutcome
 }
 
 public enum ShieldReason: Equatable, Sendable {
@@ -191,7 +191,7 @@ public struct CurfewPolicy: Sendable {
         awakeUptime: TimeInterval
     ) -> SubmitResult {
         func reject(_ reason: String) -> SubmitResult {
-            SubmitResult(state: state, response: .rejected(reason: reason))
+            SubmitResult(state: state, outcome: .rejected(reason: reason))
         }
 
         switch decide(state, now: now, awakeUptime: awakeUptime) {
@@ -214,9 +214,12 @@ public struct CurfewPolicy: Sendable {
 
         let requestedState = requestUnlock(state, now: now, awakeUptime: awakeUptime)
         if requestedState.pendingDelay != nil {
-            return SubmitResult(state: requestedState, response: .delayStarted(remaining: config.unlockDelay))
+            return SubmitResult(state: requestedState, outcome: .delayStarted(remaining: config.unlockDelay))
         }
-        return SubmitResult(state: requestedState, response: .unlocked(until: requestedState.unlockedUntil ?? now))
+        guard requestedState.unlockCount > state.unlockCount, let unlockedUntilDate = requestedState.unlockedUntil else {
+            return reject("The unlock could not be started.")
+        }
+        return SubmitResult(state: requestedState, outcome: .unlocked(until: unlockedUntilDate))
     }
 
     /// A date as "Tue 22:00", for messages and the event log.

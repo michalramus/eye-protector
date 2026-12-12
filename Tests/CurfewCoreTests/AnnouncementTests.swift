@@ -32,7 +32,7 @@ func staysQuietWhileDelaying() {
 
 @Test("The shield going down after a delay is announced once")
 func announcesShieldDownAfterDelay() {
-    #expect(ShieldDecision.makeAnnouncement(from: .delaying(remaining: 0), to: clearDecision, hasDelayFinished: true) == "shield down")
+    #expect(ShieldDecision.makeAnnouncement(from: .delaying(remaining: 0), to: clearDecision, delayEnd: .finished) == "shield down")
 }
 
 @Test("A first look at a clear screen says nothing")
@@ -53,4 +53,14 @@ func announcesDelayCancelled() {
 @Test("A delay that vanishes without finishing is a cancel because the period ended")
 func announcesDelayCancelledByPeriodEnd() {
     #expect(ShieldDecision.makeAnnouncement(from: .delaying(remaining: 50), to: clearDecision) == "delay cancelled (period ended)")
+}
+
+@Test("A delay that finished and then met a shield is shield up, not a cancel")
+func announcesShieldUpAfterFinishedDelay() {
+    #expect(ShieldDecision.makeAnnouncement(from: .delaying(remaining: 0), to: nightShield, delayEnd: .finished) == "shield up (night)")
+}
+
+@Test("A finished delay whose save failed and whose period then ended is a lost unlock")
+func announcesLostUnlock() {
+    #expect(ShieldDecision.makeAnnouncement(from: .delaying(remaining: 0), to: clearDecision, delayEnd: .unlockLost) == "unlock lost (state not written)")
 }

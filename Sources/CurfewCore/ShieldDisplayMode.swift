@@ -41,13 +41,14 @@ extension CurfewStatus {
             return "The system clock went backwards. The shield stays up until real time "
                 + "catches up with where the clock used to be."
         default:
-            if hasSaveFailed {
+            if hasSaveFailed == true {
                 return "The state file could not be written; retrying."
             }
             if delayRemaining != nil {
                 return Self.countingDownDetail
             }
             let graceMinutesText = "buys \(Int(grace / 60)) minutes. Bought so far: \(unlockCount)."
+            let unlockDelay = unlockDelay ?? 0
             guard unlockDelay > 0 else { return "Typing the string below " + graceMinutesText }
             let delayText = unlockDelay.truncatingRemainder(dividingBy: 60) == 0
                 ? "\(Int(unlockDelay / 60))-minute" : "\(Int(unlockDelay))-second"

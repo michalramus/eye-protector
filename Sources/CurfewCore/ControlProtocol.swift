@@ -48,11 +48,11 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
     /// Seconds of awake time left on the unlock delay, present only while it runs.
     public var delayRemaining: TimeInterval?
 
-    /// Seconds of awake time between a passed challenge and the unlock.
-    public var unlockDelay: TimeInterval
+    /// Seconds of awake time between a passed challenge and the unlock. Absent from an older daemon.
+    public var unlockDelay: TimeInterval?
 
-    /// The daemon could not write the state file when a delay finished, so the shield stays up and it retries.
-    public var hasSaveFailed: Bool
+    /// The daemon could not write its state file. Absent from an older daemon.
+    public var hasSaveFailed: Bool?
 
     /// What one passed challenge buys right now.
     public var grace: TimeInterval
@@ -76,8 +76,8 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         warning: Bool = false,
         raisesAt: Date? = nil,
         delayRemaining: TimeInterval? = nil,
-        unlockDelay: TimeInterval = 0,
-        hasSaveFailed: Bool = false,
+        unlockDelay: TimeInterval? = nil,
+        hasSaveFailed: Bool? = nil,
         grace: TimeInterval,
         unlockCount: Int,
         now: Date,
@@ -98,28 +98,6 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         self.journalDirectory = journalDirectory
     }
 
-    private enum CodingKeys: String, CodingKey {
-        case shield, cause, period, challenge, warning, raisesAt, delayRemaining
-        case unlockDelay, hasSaveFailed, grace, unlockCount, now, journalDirectory
-    }
-
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        shield = try container.decode(Bool.self, forKey: .shield)
-        cause = try container.decodeIfPresent(ShieldCause.self, forKey: .cause)
-        period = try container.decode(CurfewPeriod.self, forKey: .period)
-        challenge = try container.decodeIfPresent(String.self, forKey: .challenge)
-        warning = try container.decode(Bool.self, forKey: .warning)
-        raisesAt = try container.decodeIfPresent(Date.self, forKey: .raisesAt)
-        delayRemaining = try container.decodeIfPresent(TimeInterval.self, forKey: .delayRemaining)
-        unlockDelay = try container.decodeIfPresent(TimeInterval.self, forKey: .unlockDelay) ?? 0
-        hasSaveFailed = try container.decodeIfPresent(Bool.self, forKey: .hasSaveFailed) ?? false
-        grace = try container.decode(TimeInterval.self, forKey: .grace)
-        unlockCount = try container.decode(Int.self, forKey: .unlockCount)
-        now = try container.decode(Date.self, forKey: .now)
-        journalDirectory = try container.decodeIfPresent(String.self, forKey: .journalDirectory)
-    }
-
     /// What the agent shows when the daemon cannot be reached at all.
     public static func unreachable(now: Date) -> CurfewStatus {
         CurfewStatus(
@@ -136,12 +114,18 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
     }
 }
 
-public enum CurfewResponse: Codable, Equatable, Sendable {
-    case status(CurfewStatus)
+/// What a submit did.
+public enum SubmitOutcome: Codable, Equatable, Sendable {
     case unlocked(until: Date)
     /// The challenge was right and the unlock delay has begun.
     case delayStarted(remaining: TimeInterval)
     case rejected(reason: String)
+}
+
+public enum CurfewResponse: Codable, Equatable, Sendable {
+    case status(CurfewStatus)
+    /// The answer to a submit, with the status as it is after it.
+    case submitted(SubmitOutcome, status: CurfewStatus)
 }
 
 /// One JSON object per line, UTF-8, newline-terminated.

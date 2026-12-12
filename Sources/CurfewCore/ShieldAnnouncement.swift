@@ -11,24 +11,35 @@ extension ShieldDecision {
 
     /// The event-log line for a change of decision, or nil when nothing worth logging happened.
     public static func makeAnnouncement(
-        from previous: ShieldDecision?,
+        from previousDecision: ShieldDecision?,
         to decision: ShieldDecision,
-        hasDelayFinished: Bool = false
+        delayEnd: DelayEnd? = nil
     ) -> String? {
-        let wasUp = previous?.isShieldUp ?? false
-        let wasDelaying = if case .delaying? = previous { true } else { false }
+        let wasUp = previousDecision?.isShieldUp ?? false
+        let wasDelaying = if case .delaying? = previousDecision { true } else { false }
+        let isCancelled = wasDelaying && delayEnd == nil
 
         switch decision {
         case .delaying:
             return wasDelaying ? nil : "delay started"
         case .shielded(let reason):
-            if wasDelaying { return "delay cancelled (\(reason.text))" }
-            return wasUp ? nil : "shield up (\(reason.text))"
+            if delayEnd == .unlockLost { return "unlock lost (state not written)" }
+            if isCancelled { return "delay cancelled (\(reason.text))" }
+            return wasUp && !wasDelaying ? nil : "shield up (\(reason.text))"
         case .clear, .warning:
-            if wasDelaying && !hasDelayFinished { return "delay cancelled (period ended)" }
+            if delayEnd == .unlockLost { return "unlock lost (state not written)" }
+            if isCancelled { return "delay cancelled (period ended)" }
             return wasUp ? "shield down" : nil
         }
     }
+}
+
+/// How a delay that was running came to an end, when it did not simply get cancelled.
+public enum DelayEnd: Equatable, Sendable {
+    /// The delay ran out and the grace was saved.
+    case finished
+    /// The delay ran out, the grace could not be saved, and then the period ended.
+    case unlockLost
 }
 
 extension ShieldReason {

@@ -59,7 +59,7 @@ func printStatus() {
         if let delayRemaining = status.delayRemaining {
             print("delay:     \(CurfewStatus.makeCountdownText(remaining: delayRemaining))")
         }
-        if status.hasSaveFailed {
+        if status.hasSaveFailed == true {
             print("problem:   the state file could not be written; retrying")
         }
         print("buys:      \(Int(status.grace / 60)) min")

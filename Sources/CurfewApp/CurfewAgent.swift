@@ -15,8 +15,6 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
     private let shield = ShieldController()
     private var ticker: Timer?
     private var requestInFlight = false
-    /// Bumped when a submit answers, so a poll that started earlier is dropped.
-    private var submitGeneration = 0
     /// The challenge currently on screen, so that a poll every second does
     /// not throw away what is being typed.
     private var shownChallenge: String?
@@ -62,7 +60,6 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
         guard !requestInFlight else { return }
         requestInFlight = true
         let client = self.client
-        let pollGeneration = submitGeneration
 
         DispatchQueue.global(qos: .utility).async {
             let status: CurfewStatus
@@ -76,10 +73,6 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.requestInFlight = false
-                    guard pollGeneration == self.submitGeneration else {
-                        self.poll()
-                        return
-                    }
                     self.apply(status)
                 }
             }
@@ -99,24 +92,20 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
     }
 
     private func handle(_ response: CurfewResponse?) {
-        submitGeneration += 1
+        guard case .submitted(let outcome, let status)? = response else {
+            shownChallenge = nil
+            shield.model.challenge = nil
+            shield.model.note = "The daemon did not answer. Trying again."
+            poll()
+            return
+        }
+
         shownChallenge = nil
         shield.model.challenge = nil
-
-        switch response {
-        case .unlocked:
-            shield.model.note = nil
-            shield.dismiss()
-        case .delayStarted(let remaining):
-            shield.model.note = nil
-            shield.model.detail = CurfewStatus.countingDownDetail
-            shield.model.countdown = CurfewStatus.makeCountdownText(remaining: remaining)
-        case .rejected(let reason):
+        apply(status)
+        if case .rejected(let reason) = outcome {
             shield.model.note = reason
-        default:
-            shield.model.note = "The daemon did not answer. Trying again."
         }
-        poll()
     }
 
     // MARK: - Showing it

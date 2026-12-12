@@ -94,11 +94,11 @@ func detailWhenSaveFailed() {
     #expect(failedStatus.detail == "The state file could not be written; retrying.")
 }
 
-@Test("A status from an older daemon without hasSaveFailed decodes as not failed")
+@Test("A status from an older daemon without hasSaveFailed decodes as unknown")
 func statusWithoutSaveFailedDecodes() throws {
     let data = try CurfewCoding.encoder.encode(detailStatus(unlockDelay: 300))
     var fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
     fields.removeValue(forKey: "hasSaveFailed")
     let olderData = try JSONSerialization.data(withJSONObject: fields)
-    #expect(try CurfewCoding.decoder.decode(CurfewStatus.self, from: olderData).hasSaveFailed == false)
+    #expect(try CurfewCoding.decoder.decode(CurfewStatus.self, from: olderData).hasSaveFailed == nil)
 }
