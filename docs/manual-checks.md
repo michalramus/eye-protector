@@ -98,11 +98,13 @@ shut down. All three are deliberate — ADR 0004.
 - [ ] Anki on, Anki app closed: "Loading cards…" for up to 3 s, then the session starts
 - [ ] Anki on, deck with no due cards: session starts at once
 - [ ] Anki on, due cards: card shows readable on dark, progress "1/2", Space reveals, keys 1–4 grade
-- [ ] After the last card the session starts and Anki shows the reviews
+- [ ] Each grade shows in Anki right after it is given; the session starts after the last card
+- [ ] Quit from the other display mid-review: grades already given are in Anki
+- [ ] A card with a remote image or link: nothing loads, clicking does nothing
 - [ ] Double-clicking Start while loading does not start twice
-- [ ] Two displays: review only on the main display, the other keeps the plain overlay
+- [ ] Two displays: review only on the main display
 - [ ] Anki not responding: the UI stays responsive, no watchdog kill
-- [ ] Break begins mid-review: overlay returns to the break screen; only grades already given reach Anki
+- [ ] Other display during loading or review: hint text, Start and Settings disabled
 
 ## Safety nets
 

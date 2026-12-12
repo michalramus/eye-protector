@@ -71,11 +71,13 @@ display.
 2. In Settings turn on "Anki flashcards before a session", set the deck (empty
    means all decks) and the card count (1–10).
 3. Click Start session. Space shows the answer, keys 1–4 grade
-   Again/Hard/Good/Easy. Grades are sent to Anki after the last card.
+   Again/Hard/Good/Easy. Each grade is sent to Anki as soon as you give it, and
+   Anki syncs after the last card. Card HTML runs without scripts or remote
+   content.
 
 If Anki is not running, has no due cards, or does not answer within 3 s, the
-session starts as usual. Leaving the review early (for example a break begins)
-sends only the grades already given. Errors sending grades are only logged.
+session starts as usual. Errors sending grades are only logged. Other displays
+show a hint while the review runs on the main one.
 
 ## Skipping and quitting
 
