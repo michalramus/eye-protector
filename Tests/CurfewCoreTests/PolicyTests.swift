@@ -256,3 +256,39 @@ func delayIsNotPersisted() throws {
     #expect(restoredState.delayEndsAtUptime == nil)
     #expect(policy.decide(restoredState, now: night) == .shielded(.schedule(.night)))
 }
+
+@Test("A config reload mid-delay does not change the reported remaining time")
+func reloadKeepsRemainingDelay() {
+    let delayedState = policy.requestUnlock(state(lastSeen: night), now: night, awakeUptime: 1000)
+    let shortPolicy = CurfewPolicy(schedule: Schedule(config: CurfewConfig(unlockDelay: 60), calendar: calendar))
+    #expect(shortPolicy.decide(delayedState, now: night, awakeUptime: 1000) == .delaying(remaining: 300))
+    #expect(shortPolicy.decide(delayedState, now: night, awakeUptime: 1100) == .delaying(remaining: 200))
+}
+
+@Test("Requesting an unlock outside a curfew period changes nothing")
+func requestOutsidePeriodIsNoOp() {
+    let freeState = state(lastSeen: free)
+    #expect(policy.requestUnlock(freeState, now: free, awakeUptime: 1000) == freeState)
+}
+
+@Test("Requesting an unlock while the clock is rolled back changes nothing")
+func requestWhileRolledBackIsNoOp() {
+    let rolledBackState = state(lastSeen: night, clockRolledBack: true)
+    #expect(policy.requestUnlock(rolledBackState, now: night, awakeUptime: 1000) == rolledBackState)
+}
+
+@Test("Requesting an unlock during a running grace changes nothing")
+func requestDuringGraceIsNoOp() {
+    let graceState = state(unlockedUntil: night.addingTimeInterval(600), lastSeen: night)
+    #expect(policy.requestUnlock(graceState, now: night, awakeUptime: 1000) == graceState)
+}
+
+@Test("A running grace is not hidden by a leftover delay")
+func graceBeatsLeftoverDelay() {
+    var mixedState = state(unlockedUntil: night.addingTimeInterval(600), lastSeen: night)
+    mixedState.delayEndsAtUptime = 1300
+    guard case .clear = policy.decide(mixedState, now: night, awakeUptime: 1000) else {
+        Issue.record("expected clear")
+        return
+    }
+}
