@@ -56,6 +56,12 @@ func printStatus() {
         if let raisesAt = status.raisesAt {
             print("rises:     \(formatter.string(from: raisesAt))")
         }
+        if let delayRemaining = status.delayRemaining {
+            print("delay:     \(CurfewStatus.makeCountdownText(remaining: delayRemaining))")
+        }
+        if status.hasSaveFailed {
+            print("problem:   the state file could not be written; retrying")
+        }
         print("buys:      \(Int(status.grace / 60)) min")
         print("unlocks:   \(status.unlockCount)")
         print("daemon at: \(formatter.string(from: status.now))")
