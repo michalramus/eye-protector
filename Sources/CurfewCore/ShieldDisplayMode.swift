@@ -29,6 +29,8 @@ extension CurfewStatus {
         return String(format: "Unlocking in %02d:%02d", seconds / 60, seconds % 60)
     }
 
+    public static let countingDownDetail = "The unlock is counting down. It pauses while the Mac sleeps."
+
     /// The sentence under the headline.
     public var detail: String {
         switch cause {
@@ -43,7 +45,7 @@ extension CurfewStatus {
                 return "The state file could not be written; retrying."
             }
             if delayRemaining != nil {
-                return "The unlock is counting down. It pauses while the Mac sleeps."
+                return Self.countingDownDetail
             }
             let buys = "buys \(Int(grace / 60)) minutes. Bought so far: \(unlockCount)."
             guard unlockDelay > 0 else { return "Typing the string below " + buys }

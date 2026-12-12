@@ -15,6 +15,8 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
     private let shield = ShieldController()
     private var ticker: Timer?
     private var requestInFlight = false
+    /// Bumped when a submit answers, so a poll that started earlier is dropped.
+    private var submitGeneration = 0
     /// The challenge currently on screen, so that a poll every second does
     /// not throw away what is being typed.
     private var shownChallenge: String?
@@ -60,6 +62,7 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
         guard !requestInFlight else { return }
         requestInFlight = true
         let client = self.client
+        let pollGeneration = submitGeneration
 
         DispatchQueue.global(qos: .utility).async {
             let status: CurfewStatus
@@ -73,6 +76,7 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.requestInFlight = false
+                    guard pollGeneration == self.submitGeneration else { return }
                     self.apply(status)
                 }
             }
@@ -92,6 +96,7 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
     }
 
     private func handle(_ response: CurfewResponse?) {
+        submitGeneration += 1
         shownChallenge = nil
         shield.model.challenge = nil
 
@@ -101,6 +106,7 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
             shield.dismiss()
         case .delayStarted(let remaining):
             shield.model.note = nil
+            shield.model.detail = CurfewStatus.countingDownDetail
             shield.model.countdown = CurfewStatus.makeCountdownText(remaining: remaining)
         case .rejected(let reason):
             shield.model.note = reason
