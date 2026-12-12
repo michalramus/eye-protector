@@ -59,31 +59,57 @@ private struct CardWebView: NSViewRepresentable {
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
         webView.setValue(false, forKey: "drawsBackground")
+        context.coordinator.webView = webView
+        Task { @MainActor in
+            let blockRemote = #"[{"trigger":{"url-filter":"^https?://"},"action":{"type":"block"}}]"#
+            let ruleList = try? await WKContentRuleListStore.default().compileContentRuleList(
+                forIdentifier: "BlockRemote",
+                encodedContentRuleList: blockRemote
+            )
+            if let ruleList { webView.configuration.userContentController.add(ruleList) }
+            context.coordinator.markReady()
+        }
         return webView
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
         let document = """
-            <html><head><meta charset="utf-8"><style>\(card.css)</style>
+            <html><head><meta charset="utf-8"><style>\(card.css.replacingOccurrences(of: "</", with: "<\\/"))</style>
             <style>
             html, body, .card { background: transparent !important; color: #f2f2f2 !important; }
             body { font-size: 24px; text-align: center; margin: 24px; }
             a { color: #8ab4ff !important; }
             </style></head><body><div class="card">\(html)</div></body></html>
             """
-        guard context.coordinator.lastDocument != document else { return }
-        context.coordinator.lastDocument = document
-        webView.loadHTMLString(document, baseURL: nil)
+        context.coordinator.show(document)
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
-        var lastDocument = ""
+        weak var webView: WKWebView?
+        private var lastDocument = ""
+        private var isReady = false
+
+        /// Loads wait until the remote-content block list is installed.
+        func show(_ document: String) {
+            guard document != lastDocument else { return }
+            lastDocument = document
+            guard isReady else { return }
+            webView?.loadHTMLString(document, baseURL: nil)
+        }
+
+        func markReady() {
+            isReady = true
+            guard !lastDocument.isEmpty else { return }
+            webView?.loadHTMLString(lastDocument, baseURL: nil)
+        }
 
         func webView(
             _ webView: WKWebView,
             decidePolicyFor navigationAction: WKNavigationAction
         ) async -> WKNavigationActionPolicy {
-            navigationAction.navigationType == .other ? .allow : .cancel
+            // Only the initial loadHTMLString load has no real URL.
+            let url = navigationAction.request.url
+            return url == nil || url?.absoluteString == "about:blank" ? .allow : .cancel
         }
     }
 }

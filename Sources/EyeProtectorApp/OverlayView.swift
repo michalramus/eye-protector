@@ -130,19 +130,26 @@ struct OverlayView: View {
             .keyboardShortcut(.defaultAction)
             .disabled(isReviewActive)
 
+            if isReviewActive && !isMainDisplay {
+                Text("Reviewing flashcards on the main display")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+            }
+
             HStack(spacing: 18) {
                 Button {
                     model.showsSettings.toggle()
                 } label: {
                     Label("Settings", systemImage: "gearshape")
                 }
+                .disabled(isReviewActive)
                 Button("Quit", action: model.beginQuitChallenge)
             }
             .buttonStyle(.plain)
             .font(.system(size: 13))
             .foregroundStyle(.tertiary)
 
-            if model.showsSettings, let settings = model.settings {
+            if model.showsSettings, !isReviewActive, let settings = model.settings {
                 SettingsView(model: settings)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                     .foregroundStyle(.primary)
