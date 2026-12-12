@@ -61,7 +61,7 @@ final class CycleController {
             guard let self else { return }
             let config = engine.config
             review.begin(isEnabled: config.ankiEnabled, deck: config.ankiDeck, count: config.ankiCardCount)
-            overlay.makeMainWindowKey()
+            if review.phase != .idle { overlay.makeMainWindowKey() }
         }
         // Both of these fire only after the retype challenge has been
         // completed; the Overlay owns that interaction.
