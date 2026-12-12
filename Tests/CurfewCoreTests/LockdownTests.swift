@@ -287,3 +287,33 @@ func hasNoFreeTimeWhenAllBlocked() {
     let fullNight = CurfewConfig(nightStart: TimeOfDay(hour: 0, minute: 0), nightEnd: TimeOfDay(hour: 23, minute: 59), weekendDays: [1, 7])
     #expect(LockdownPolicy.hasFreeTime(fullNight, now: date(17, 12), calendar: calendar))
 }
+
+private let allBlockedConfig = CurfewConfig(weekendDays: Set(1...7))
+
+@Test("A disk config with free time is accepted")
+func acceptsConfigWithFreeTime() {
+    let acceptance = LockdownPolicy.acceptDiskConfig(
+        laterNightConfig, keeping: .default, now: date(17, 12), calendar: calendar)
+    #expect(acceptance == DiskConfigAcceptance(config: laterNightConfig, isRejected: false))
+}
+
+@Test("A disk config with no free time is rejected and the previous one is kept")
+func rejectsAllBlockedConfig() {
+    let acceptance = LockdownPolicy.acceptDiskConfig(
+        allBlockedConfig, keeping: laterNightConfig, now: date(17, 12), calendar: calendar)
+    #expect(acceptance == DiskConfigAcceptance(config: laterNightConfig, isRejected: true))
+}
+
+@Test("An all-blocked config on disk makes uninstall decide on the default config")
+func uninstallIgnoresAllBlockedConfig() {
+    #expect(LockdownPolicy.decideUninstall(
+        frozenConfigFile: .missing, configFile: makeConfigFile(allBlockedConfig), now: date(17, 12),
+        calendar: calendar) == .allowed)
+}
+
+@Test("At startup an all-blocked disk config and no snapshot start the default config")
+func startupRejectsAllBlockedConfig() {
+    #expect(LockdownPolicy.resolveStartupConfig(
+        frozenConfigFile: .missing, diskConfig: allBlockedConfig, now: date(17, 12), calendar: calendar)
+        == ConfigResolution(config: .default, frozenConfig: nil))
+}
