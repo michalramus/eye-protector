@@ -173,7 +173,7 @@ final class CurfewDaemon: Sendable {
 
         if resolution.frozenConfig != box.frozenConfig {
             if let frozenConfig = resolution.frozenConfig {
-                log.record("config frozen until \(Self.formatLockdownEnd(frozenConfig.until))")
+                log.record("config frozen until \(LockdownPolicy.formatLockdownEnd(frozenConfig.until))")
             } else {
                 log.record("config unfrozen")
             }
@@ -203,10 +203,6 @@ final class CurfewDaemon: Sendable {
             }
             box.hasFrozenConfigWriteFailed = true
         }
-    }
-
-    private static func formatLockdownEnd(_ lockdownEnd: Date) -> String {
-        lockdownEnd == .distantFuture ? "no end" : CurfewPolicy.formatShortTime(lockdownEnd)
     }
 
     /// One challenge per episode of the shield being up.
