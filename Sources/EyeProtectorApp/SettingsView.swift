@@ -10,6 +10,9 @@ final class SettingsModel: ObservableObject {
     @Published var breakSeconds: Int { didSet { pushConfig() } }
     @Published var warningEnabled: Bool { didSet { pushConfig() } }
     @Published var launchAtLogin: Bool { didSet { pushLoginItem() } }
+    @Published var ankiEnabled: Bool { didSet { pushConfig() } }
+    @Published var ankiDeck: String { didSet { pushConfig() } }
+    @Published var ankiCardCount: Int { didSet { pushConfig() } }
 
     @Published var sessionsToday = 0
     @Published var escapesToday = 0
@@ -51,6 +54,9 @@ final class SettingsModel: ObservableObject {
         breakSeconds = Self.seconds(config.breakLength)
         warningEnabled = config.warningEnabled
         launchAtLogin = LoginItem.isEnabled
+        ankiEnabled = config.ankiEnabled
+        ankiDeck = config.ankiDeck
+        ankiCardCount = config.ankiCardCount
     }
 
     private static func minutes(_ interval: TimeInterval) -> Int {
@@ -79,6 +85,9 @@ final class SettingsModel: ObservableObject {
         if warningEnabled != config.warningEnabled {
             warningEnabled = config.warningEnabled
         }
+        if ankiEnabled != config.ankiEnabled { ankiEnabled = config.ankiEnabled }
+        if ankiDeck != config.ankiDeck { ankiDeck = config.ankiDeck }
+        if ankiCardCount != config.ankiCardCount { ankiCardCount = config.ankiCardCount }
         if sessionsToday != counters.sessionsToday {
             sessionsToday = counters.sessionsToday
         }
@@ -94,7 +103,10 @@ final class SettingsModel: ObservableObject {
                 sessionLength: TimeInterval(sessionMinutes) * 60,
                 breakLength: TimeInterval(breakSeconds),
                 warningEnabled: warningEnabled,
-                launchAtLogin: launchAtLogin
+                launchAtLogin: launchAtLogin,
+                ankiEnabled: ankiEnabled,
+                ankiDeck: ankiDeck,
+                ankiCardCount: ankiCardCount
             )
         )
     }
@@ -154,6 +166,23 @@ struct SettingsView: View {
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            Divider()
+
+            Toggle("Anki flashcards before a session", isOn: $model.ankiEnabled)
+            if model.ankiEnabled {
+                TextField("Deck (empty = all decks)", text: $model.ankiDeck)
+                    .textFieldStyle(.roundedBorder)
+                Stepper(
+                    "Cards: \(model.ankiCardCount)",
+                    value: $model.ankiCardCount,
+                    in: Config.ankiCardCountBounds
+                )
+            }
+            Text("Requires Anki desktop with AnkiConnect running.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             Divider()
 
