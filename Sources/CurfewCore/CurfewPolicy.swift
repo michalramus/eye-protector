@@ -27,6 +27,10 @@ public struct CurfewState: Codable, Equatable, Sendable {
     /// Not persisted: lost on restart.
     public var delayEndsAtUptime: TimeInterval?
 
+    /// When the blocked period the delay started in ends.
+    /// Not persisted: lost on restart.
+    public var delayPeriodEndsAt: Date?
+
     private enum CodingKeys: String, CodingKey {
         case unlockedUntil
         case lastSeen
@@ -39,9 +43,11 @@ public struct CurfewState: Codable, Equatable, Sendable {
         lastSeen: Date,
         clockRolledBack: Bool = false,
         unlockCount: Int = 0,
-        delayEndsAtUptime: TimeInterval? = nil
+        delayEndsAtUptime: TimeInterval? = nil,
+        delayPeriodEndsAt: Date? = nil
     ) {
         self.delayEndsAtUptime = delayEndsAtUptime
+        self.delayPeriodEndsAt = delayPeriodEndsAt
         self.unlockedUntil = unlockedUntil
         self.lastSeen = lastSeen
         self.clockRolledBack = clockRolledBack
@@ -103,13 +109,15 @@ public struct CurfewPolicy: Sendable {
             // Without this, winding back an hour is an hour of free time.
             updated.unlockedUntil = nil
             updated.delayEndsAtUptime = nil
+            updated.delayPeriodEndsAt = nil
         } else if state.clockRolledBack, now >= state.lastSeen {
             updated.clockRolledBack = false
         }
 
         if let delayEnd = updated.delayEndsAtUptime {
-            if schedule.period(at: now) == .free {
+            if let periodEnd = updated.delayPeriodEndsAt, now >= periodEnd {
                 updated.delayEndsAtUptime = nil
+                updated.delayPeriodEndsAt = nil
             } else if awakeUptime >= delayEnd {
                 updated = unlocked(updated, now: now)
             }
@@ -162,6 +170,7 @@ public struct CurfewPolicy: Sendable {
         guard config.unlockDelay > 0 else { return unlocked(state, now: now) }
         var updated = state
         updated.delayEndsAtUptime = awakeUptime + config.unlockDelay
+        updated.delayPeriodEndsAt = schedule.nextShieldFall(after: now)
         updated.lastSeen = max(state.lastSeen, now)
         return updated
     }
@@ -178,6 +187,7 @@ public struct CurfewPolicy: Sendable {
         updated.unlockedUntil = now.addingTimeInterval(schedule.grace(for: period))
         updated.unlockCount += 1
         updated.delayEndsAtUptime = nil
+        updated.delayPeriodEndsAt = nil
         updated.lastSeen = max(state.lastSeen, now)
         return updated
     }

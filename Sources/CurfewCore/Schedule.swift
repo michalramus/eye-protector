@@ -87,4 +87,23 @@ public struct Schedule: Sendable {
         }
         return nil
     }
+
+    /// The next instant at which a blocked period turns into a free one.
+    public func nextShieldFall(after now: Date) -> Date? {
+        guard period(at: now) != .free else { return nil }
+        let fields = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: now)
+        guard var cursor = calendar.date(from: fields) else { return nil }
+
+        let limit = now.addingTimeInterval(8 * 24 * 3600)
+        while cursor <= limit {
+            guard let next = calendar.date(byAdding: .minute, value: 1, to: cursor) else {
+                return nil
+            }
+            cursor = next
+            if period(at: cursor) == .free {
+                return cursor
+            }
+        }
+        return nil
+    }
 }
