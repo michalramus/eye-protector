@@ -15,10 +15,38 @@ extension CurfewStatus {
     public var displayMode: ShieldDisplayMode {
         guard shield else { return .clear }
         if let delayRemaining {
-            let seconds = Int(max(0, delayRemaining).rounded(.up))
-            return .countdown(String(format: "Unlocking in %02d:%02d", seconds / 60, seconds % 60))
+            return .countdown(Self.makeCountdownText(remaining: delayRemaining))
         }
         if let challenge { return .challenge(challenge) }
         return .blocked
+    }
+}
+
+extension CurfewStatus {
+    /// The countdown line, rounded up so it never reads 00:00 while the shield is up.
+    public static func makeCountdownText(remaining: TimeInterval) -> String {
+        let seconds = Int(max(0, remaining).rounded(.up))
+        return String(format: "Unlocking in %02d:%02d", seconds / 60, seconds % 60)
+    }
+
+    /// The sentence under the headline.
+    public var detail: String {
+        switch cause {
+        case .daemonUnreachable:
+            return "The curfew daemon is not answering, so there is nothing to type. "
+                + "It is restarted automatically; this screen lifts when it is back."
+        case .clockRolledBack:
+            return "The system clock went backwards. The shield stays up until real time "
+                + "catches up with where the clock used to be."
+        default:
+            if delayRemaining != nil {
+                return "The unlock is counting down. It pauses while the Mac sleeps."
+            }
+            let buys = "buys \(Int(grace / 60)) minutes. Bought so far: \(unlockCount)."
+            guard unlockDelay > 0 else { return "Typing the string below " + buys }
+            let wait = unlockDelay.truncatingRemainder(dividingBy: 60) == 0
+                ? "\(Int(unlockDelay / 60))-minute" : "\(Int(unlockDelay))-second"
+            return "Typing the string below starts a \(wait) countdown, then " + buys
+        }
     }
 }

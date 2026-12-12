@@ -46,3 +46,43 @@ func countdownRoundsUp() {
     #expect(status(delayRemaining: 300).displayMode == .countdown("Unlocking in 05:00"))
     #expect(status(delayRemaining: 0).displayMode == .countdown("Unlocking in 00:00"))
 }
+
+private func detailStatus(unlockDelay: TimeInterval, delayRemaining: TimeInterval? = nil, cause: ShieldCause = .night) -> CurfewStatus {
+    CurfewStatus(
+        shield: true,
+        cause: cause,
+        period: .night,
+        challenge: delayRemaining == nil ? "abc" : nil,
+        delayRemaining: delayRemaining,
+        unlockDelay: unlockDelay,
+        grace: 1200,
+        unlockCount: 2,
+        now: Date(timeIntervalSince1970: 1_800_000_000)
+    )
+}
+
+@Test("The detail text mentions the delay before the grace")
+func detailMentionsDelay() {
+    #expect(detailStatus(unlockDelay: 300).detail == "Typing the string below starts a 5-minute countdown, then buys 20 minutes. Bought so far: 2.")
+}
+
+@Test("With no delay the detail text is the plain one")
+func detailWithoutDelay() {
+    #expect(detailStatus(unlockDelay: 0).detail == "Typing the string below buys 20 minutes. Bought so far: 2.")
+}
+
+@Test("A delay that is not whole minutes is told in seconds")
+func detailDelayInSeconds() {
+    #expect(detailStatus(unlockDelay: 90).detail.hasPrefix("Typing the string below starts a 90-second countdown, then"))
+}
+
+@Test("While counting down the detail says it pauses in sleep")
+func detailWhileCounting() {
+    #expect(detailStatus(unlockDelay: 300, delayRemaining: 100).detail == "The unlock is counting down. It pauses while the Mac sleeps.")
+}
+
+@Test("Clock rollback and unreachable keep their own detail")
+func detailSpecialCauses() {
+    #expect(detailStatus(unlockDelay: 300, cause: .clockRolledBack).detail.hasPrefix("The system clock went backwards."))
+    #expect(detailStatus(unlockDelay: 300, cause: .daemonUnreachable).detail.hasPrefix("The curfew daemon is not answering"))
+}

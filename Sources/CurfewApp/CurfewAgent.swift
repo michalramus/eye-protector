@@ -99,8 +99,9 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
         case .unlocked:
             shield.model.note = nil
             shield.dismiss()
-        case .delayStarted:
+        case .delayStarted(let remaining):
             shield.model.note = nil
+            shield.model.countdown = CurfewStatus.makeCountdownText(remaining: remaining)
         case .rejected(let reason):
             shield.model.note = reason
         default:
@@ -132,7 +133,7 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
             shield.model.setJournalDirectory(status.journalDirectory)
         }
         shield.model.headline = Self.headline(for: status)
-        shield.model.detail = Self.detail(for: status)
+        shield.model.detail = status.detail
 
         switch status.displayMode {
         case .challenge(let text):
@@ -168,22 +169,6 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
         case .clockRolledBack: "Clock moved back"
         case .daemonUnreachable: "Curfew unavailable"
         case nil: "Curfew"
-        }
-    }
-
-    private static func detail(for status: CurfewStatus) -> String {
-        switch status.cause {
-        case .daemonUnreachable:
-            "The curfew daemon is not answering, so there is nothing to type. "
-                + "It is restarted automatically; this screen lifts when it is back."
-        case .clockRolledBack:
-            "The system clock went backwards. The shield stays up until real time "
-                + "catches up with where the clock used to be."
-        default:
-            status.delayRemaining != nil
-            ? "The unlock is counting down. It pauses while the Mac sleeps."
-            : "Typing the string below buys \(Int(status.grace / 60)) minutes. "
-                + "Bought so far: \(status.unlockCount)."
         }
     }
 }

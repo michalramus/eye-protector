@@ -256,6 +256,7 @@ final class CurfewDaemon: Sendable {
                 period: period,
                 challenge: challenge,
                 delayRemaining: delayRemaining,
+                unlockDelay: box.config.unlockDelay,
                 grace: grace,
                 unlockCount: box.state.unlockCount,
                 now: now,
