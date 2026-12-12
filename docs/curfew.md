@@ -120,13 +120,20 @@ During a lockdown:
 - `--uninstall` refuses and exits non-zero, saying when it ends: `Uninstall is
   locked until Tue 11:00.` It asks the daemon. If the daemon does not answer it
   works the window out itself from the frozen copy of the config, or from
-  `config.json` when there is none. If either file is missing, unreadable or
-  does not parse, it refuses.
+  `config.json` when there is none. A missing `config.json` counts as the
+  default config, as it does for the daemon. If either file exists but cannot
+  be read or does not parse, it refuses.
 - The daemon ignores every change to `config.json`. It keeps the config that
   was in force when the lockdown began, so moving `nightStart` later cannot
-  shorten the window either. The copy is saved as `frozen-config.json` in the
-  support directory, so restarting the daemon keeps it. When the lockdown ends
-  the copy is dropped and the edited config takes effect.
+  shorten the window either, not even an edit made just before it begins. The
+  copy is saved as `frozen-config.json` in the support directory, so
+  restarting the daemon keeps it. When the lockdown ends the copy is dropped
+  and the edited config takes effect.
+- If the daemon starts and finds `frozen-config.json` unreadable, it freezes
+  the default config while either the default or the disk config is in a
+  lockdown, and writes a fresh copy. Outside any lockdown it deletes the bad
+  file. A failed write shows as a problem in `--status` and is retried every
+  second.
 - If the next lockdown begins as this one ends (less than 2 hours between
   blocked periods), the frozen config stays in force. A schedule with no free
   time at all, or a gap under 2 hours every day, never leaves lockdown; only
