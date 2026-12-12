@@ -23,6 +23,34 @@ public func inlineImages(in html: String, imageData: [String: Data]) -> String {
     }
 }
 
+/// How many bytes of image files may be inlined into one card.
+public let defaultMaxInlinedBytesPerCard = 5_000_000
+
+/// The card with its question and answer images fetched from Anki and inlined.
+/// Images that cannot be fetched or would pass the byte cap stay as they are.
+public func inlineCardImages(
+    _ card: AnkiCard,
+    client: AnkiConnectClient,
+    maxTotalBytes: Int = defaultMaxInlinedBytesPerCard
+) async -> AnkiCard {
+    var imageData: [String: Data] = [:]
+    var totalBytes = 0
+    for filename in findLocalImageFilenames(in: card.question + "\n" + card.answer) {
+        guard makeImageMimeType(forFilename: filename) != nil else { continue }
+        guard let fileData = try? await client.retrieveMediaFile(filename: filename) else { continue }
+        guard totalBytes + fileData.count <= maxTotalBytes else { continue }
+        totalBytes += fileData.count
+        imageData[filename] = fileData
+    }
+    return AnkiCard(
+        cardId: card.cardId,
+        question: inlineImages(in: card.question, imageData: imageData),
+        answer: inlineImages(in: card.answer, imageData: imageData),
+        css: card.css,
+        deckName: card.deckName
+    )
+}
+
 /// The image MIME type for the filename's extension, or nil when it is not a known image type.
 func makeImageMimeType(forFilename filename: String) -> String? {
     switch (filename as NSString).pathExtension.lowercased() {
