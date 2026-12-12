@@ -140,3 +140,10 @@ func cooldownDetail() {
     #expect(coolingStatus(cooldownRemaining: 100).detail == "The shield is back. The string to type appears when the countdown ends. It pauses while the Mac sleeps.")
     #expect(coolingStatus(cooldownRemaining: 100, hasSaveFailed: true).detail.hasSuffix(" The state file could not be written; retrying."))
 }
+
+@Test("The shared minutes and seconds formatter rounds up and clamps at zero")
+func formatsMinutesSeconds() {
+    #expect(CurfewStatus.formatMinutesSeconds(remaining: 252) == "04:12")
+    #expect(CurfewStatus.formatMinutesSeconds(remaining: 0.4) == "00:01")
+    #expect(CurfewStatus.formatMinutesSeconds(remaining: -3) == "00:00")
+}

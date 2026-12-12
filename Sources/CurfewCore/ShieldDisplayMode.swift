@@ -28,16 +28,20 @@ extension CurfewStatus {
 }
 
 extension CurfewStatus {
+    /// Remaining seconds, rounded up, as "mm:ss".
+    public static func formatMinutesSeconds(remaining: TimeInterval) -> String {
+        let seconds = Int(max(0, remaining).rounded(.up))
+        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+    }
+
     /// The countdown line, with the remaining seconds rounded up.
     public static func makeCountdownText(remaining: TimeInterval) -> String {
-        let seconds = Int(max(0, remaining).rounded(.up))
-        return String(format: "Unlocking in %02d:%02d", seconds / 60, seconds % 60)
+        "Unlocking in " + formatMinutesSeconds(remaining: remaining)
     }
 
     /// The cooldown line, with the remaining seconds rounded up.
     public static func makeCooldownText(remaining: TimeInterval) -> String {
-        let seconds = Int(max(0, remaining).rounded(.up))
-        return String(format: "Challenge available in %02d:%02d", seconds / 60, seconds % 60)
+        "Challenge available in " + formatMinutesSeconds(remaining: remaining)
     }
 
     public static let coolingDownDetail =
