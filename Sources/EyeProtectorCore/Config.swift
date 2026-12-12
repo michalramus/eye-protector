@@ -9,6 +9,7 @@ public struct Config: Equatable, Sendable {
     public static let sessionBounds: ClosedRange<TimeInterval> = 60...(180 * 60)
     public static let breakBounds: ClosedRange<TimeInterval> = 5...600
     public static let defaultWarningLead: TimeInterval = 30
+    public static let ankiCardCountBounds: ClosedRange<Int> = 1...10
 
     public let sessionLength: TimeInterval
     public let breakLength: TimeInterval
@@ -17,13 +18,20 @@ public struct Config: Equatable, Sendable {
     public let warningLead: TimeInterval
     public let warningEnabled: Bool
     public let launchAtLogin: Bool
+    public let ankiEnabled: Bool
+    /// Empty means cards from every deck.
+    public let ankiDeck: String
+    public let ankiCardCount: Int
 
     public init(
         sessionLength: TimeInterval = 30 * 60,
         breakLength: TimeInterval = 30,
         warningLead: TimeInterval = Config.defaultWarningLead,
         warningEnabled: Bool = true,
-        launchAtLogin: Bool = false
+        launchAtLogin: Bool = false,
+        ankiEnabled: Bool = false,
+        ankiDeck: String = "",
+        ankiCardCount: Int = 2
     ) {
         let session = sessionLength.clamped(to: Self.sessionBounds)
         self.sessionLength = session
@@ -31,6 +39,11 @@ public struct Config: Equatable, Sendable {
         self.warningLead = min(max(0, warningLead), session)
         self.warningEnabled = warningEnabled
         self.launchAtLogin = launchAtLogin
+        self.ankiEnabled = ankiEnabled
+        self.ankiDeck = ankiDeck
+        self.ankiCardCount = Swift.min(
+            Swift.max(ankiCardCount, Self.ankiCardCountBounds.lowerBound),
+            Self.ankiCardCountBounds.upperBound)
     }
 
     public static let `default` = Config()
