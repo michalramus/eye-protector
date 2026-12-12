@@ -31,7 +31,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
     public var cause: ShieldCause?
     public var period: CurfewPeriod
 
-    /// Present exactly while the shield is up. Issued by the daemon so that
+    /// Present while the shield is up and no unlock delay is running. Issued by the daemon so that
     /// the string the user is typing and the string being checked are the
     /// same object, even across an agent restart mid-type.
     public var challenge: String?
