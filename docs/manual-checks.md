@@ -166,6 +166,20 @@ Set it back afterwards.
       Pass: the shield stays up and shows a new challenge, not a countdown
 - [ ] No delay when configured off: set `unlockDelay` to 0 and type the
       challenge. Pass: the shield drops at once, as before. Set it back
+- [ ] The challenge cooldown holds the field back: with a short `nightGrace`
+      (60) pass a challenge and let the grace end. Pass: the shield returns with
+      "Challenge available in 05:00" and no field, `--status` shows
+      `cooldown:`, `events.log` shows `cooldown started`; at 00:00 the
+      challenge appears (log shows `cooldown finished`)
+- [ ] The first shield of a night has no cooldown: pass 20:00. Pass: the
+      challenge shows at once
+- [ ] The cooldown pauses during sleep: close the lid for a minute during it.
+      Pass: it resumes close to where it stopped
+- [ ] A restart restarts the cooldown: during it,
+      `sudo launchctl kickstart -k system/com.michalramus.curfew.daemon`.
+      Pass: the countdown is back at the full length
+- [ ] No cooldown when configured off: set `challengeCooldown` to 0, let a
+      grace end. Pass: the challenge shows at once. Set it back
 - [ ] The field stays put while typing: type most of the string. Pass: the box
       neither grows over the string above it nor hides what you have just
       typed, and the tail being typed is always in view

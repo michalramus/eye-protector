@@ -60,12 +60,13 @@ Out-of-range values are clamped, not rejected.
 | `warningLead` | 120 seconds | 0 up to the shorter of the two graces |
 | `challengeLength` | 200 | 10–1000 characters |
 | `unlockDelay` | 300 (5 min) | 0–3600 seconds of awake time between a passed challenge and the unlock; 0 unlocks at once |
+| `challengeCooldown` | 300 (5 min) | 0–3600 seconds of awake time after a grace ends before the challenge is offered again; 0 offers it at once |
 | `journalDirectory` | none, journal off | Folder path, `~` allowed. Entries are `.md` files, written by the agent as the user |
 
 `nightStart` and `nightEnd` are `"HH:MM"` strings, 24-hour, for example
 `{"nightStart": "21:30"}`.
 
-Reloading the config does not change an unlock delay that is already running.
+Reloading the config does not change an unlock delay or a challenge cooldown that is already running.
 
 ## Unlock delay
 
@@ -81,6 +82,27 @@ length.
 - It is also dropped when the blocked period ends or the clock goes backwards.
 - Typing never lifts a clock-rollback shield: that would make the date setting the cheapest bypass.
 - `unlockDelay` 0 gives the old immediate unlock.
+
+## Challenge cooldown
+
+When a grace ends and the shield comes back in the same blocked period, the
+challenge is not offered at once. The shield shows "Challenge available in
+05:00" instead of the field; when it reaches zero the challenge appears as
+usual. This keeps a passed challenge from becoming a loop of back-to-back
+unlocks.
+
+- Only after a grace ends. The first shield of a night or weekend shows the
+  challenge immediately.
+- It runs on awake time, so it pauses while the Mac sleeps.
+- Typing during it is rejected ("The string is not available yet.").
+- The daemon saves `gracedPeriodEndsAt` in `state.json`: when the blocked
+  period ends in which the latest grace was bought. The countdown itself is
+  memory only. After a daemon restart inside that period the countdown starts
+  again at full length, so killing the daemon is no shortcut.
+- It is dropped when the blocked period ends or the clock goes backwards.
+- `challengeCooldown` 0 turns it off.
+- The event log has `cooldown started` and `cooldown finished`; `--status`
+  prints `cooldown: mm:ss` while it runs.
 
 ## Journal
 
