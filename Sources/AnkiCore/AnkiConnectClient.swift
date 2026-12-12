@@ -19,7 +19,11 @@ public struct AnkiConnectClient: Sendable {
     }
 
     private static func makeDueQuery(deck: String) -> String {
-        "deck:\"\(deck)\" is:due"
+        guard !deck.isEmpty else { return "is:due" }
+        let escapedDeck = deck
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        return "deck:\"\(escapedDeck)\" is:due"
     }
 
     private func call<Result: Decodable>(_ action: String, params: [String: Any]) async throws -> Result {

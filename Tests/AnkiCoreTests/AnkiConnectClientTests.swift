@@ -48,3 +48,20 @@ func findCardsRequest() async throws {
     let params = request["params"] as? [String: Any]
     #expect(params?["query"] as? String == #"deck:"Spanish" is:due"#)
 }
+
+private func sendFindCards(deck: String) async throws -> String? {
+    let transport = FakeTransport(replies: [makeReply(#"{"result":[],"error":null}"#)])
+    _ = try await AnkiConnectClient(transport: transport).findCards(deck: deck)
+    let params = parseJSON(transport.requestBodies[0])["params"] as? [String: Any]
+    return params?["query"] as? String
+}
+
+@Test("Quotes in the deck name are escaped")
+func findCardsEscapesQuotes() async throws {
+    #expect(try await sendFindCards(deck: #"My "best" deck"#) == #"deck:"My \"best\" deck" is:due"#)
+}
+
+@Test("An empty deck name queries all due cards")
+func findCardsEmptyDeck() async throws {
+    #expect(try await sendFindCards(deck: "") == "is:due")
+}
