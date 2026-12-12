@@ -33,7 +33,7 @@ public struct AnkiConnectClient: Sendable {
 
     /// Asks Anki to sync the collection.
     public func sync() async throws {
-        let _: Ignored = try await call("sync", params: [:])
+        try await callIgnoringResult("sync", params: [:])
     }
 
     private static func makeDueQuery(deck: String) -> String {
@@ -52,9 +52,16 @@ public struct AnkiConnectClient: Sendable {
             throw AnkiError.invalidResponse
         }
         if let message = reply.error { throw AnkiError.anki(message) }
-        if let result = reply.result { return result }
-        if let ignored = Ignored() as? Result { return ignored }
-        throw AnkiError.invalidResponse
+        guard let result = reply.result else { throw AnkiError.invalidResponse }
+        return result
+    }
+
+    private func callIgnoringResult(_ action: String, params: [String: Any]) async throws {
+        let replyData = try await sendRequest(action, params: params)
+        guard let reply = try? JSONDecoder().decode(ErrorOnlyReply.self, from: replyData) else {
+            throw AnkiError.invalidResponse
+        }
+        if let message = reply.error { throw AnkiError.anki(message) }
     }
 
     private func sendRequest(_ action: String, params: [String: Any]) async throws -> Data {
@@ -68,10 +75,8 @@ public struct AnkiConnectClient: Sendable {
         }
     }
 
-    /// Stands for a result the caller does not read, so any value or null is fine.
-    private struct Ignored: Decodable {
-        init() {}
-        init(from decoder: Decoder) throws {}
+    private struct ErrorOnlyReply: Decodable {
+        let error: String?
     }
 
     private struct Reply<Result: Decodable>: Decodable {
