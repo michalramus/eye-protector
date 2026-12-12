@@ -115,3 +115,35 @@ func statusWithoutSaveFailedDecodes() throws {
     let olderData = try JSONSerialization.data(withJSONObject: fields)
     #expect(try CurfewCoding.decoder.decode(CurfewStatus.self, from: olderData).hasSaveFailed == nil)
 }
+
+private func coolingStatus(cooldownRemaining: TimeInterval, hasSaveFailed: Bool? = nil) -> CurfewStatus {
+    CurfewStatus(
+        shield: true,
+        cause: .night,
+        period: .night,
+        cooldownRemaining: cooldownRemaining,
+        hasSaveFailed: hasSaveFailed,
+        grace: 1200,
+        unlockCount: 2,
+        now: Date(timeIntervalSince1970: 1_800_000_000)
+    )
+}
+
+@Test("A cooldown shows its countdown and no challenge")
+func cooldownMode() {
+    #expect(coolingStatus(cooldownRemaining: 252).displayMode == .cooldown("Challenge available in 04:12"))
+    #expect(coolingStatus(cooldownRemaining: 0.4).displayMode == .cooldown("Challenge available in 00:01"))
+}
+
+@Test("The cooldown detail says the string comes later and that sleep pauses it")
+func cooldownDetail() {
+    #expect(coolingStatus(cooldownRemaining: 100).detail == "The shield is back. The string to type appears when the countdown ends. It pauses while the Mac sleeps.")
+    #expect(coolingStatus(cooldownRemaining: 100, hasSaveFailed: true).detail.hasSuffix(" The state file could not be written; retrying."))
+}
+
+@Test("The shared minutes and seconds formatter rounds up and clamps at zero")
+func formatsMinutesSeconds() {
+    #expect(CurfewStatus.formatMinutesSeconds(remaining: 252) == "04:12")
+    #expect(CurfewStatus.formatMinutesSeconds(remaining: 0.4) == "00:01")
+    #expect(CurfewStatus.formatMinutesSeconds(remaining: -3) == "00:00")
+}

@@ -48,6 +48,10 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
     /// Seconds of awake time left on the unlock delay, present only while it runs.
     public var delayRemaining: TimeInterval?
 
+    /// Seconds of awake time until the challenge is offered, present only during the cooldown after a grace.
+    /// Absent from an older daemon.
+    public var cooldownRemaining: TimeInterval?
+
     /// Seconds of awake time between a passed challenge and the unlock. Absent from an older daemon.
     public var unlockDelay: TimeInterval?
 
@@ -76,6 +80,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         warning: Bool = false,
         raisesAt: Date? = nil,
         delayRemaining: TimeInterval? = nil,
+        cooldownRemaining: TimeInterval? = nil,
         unlockDelay: TimeInterval? = nil,
         hasSaveFailed: Bool? = nil,
         grace: TimeInterval,
@@ -90,6 +95,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         self.warning = warning
         self.raisesAt = raisesAt
         self.delayRemaining = delayRemaining
+        self.cooldownRemaining = cooldownRemaining
         self.unlockDelay = unlockDelay
         self.hasSaveFailed = hasSaveFailed
         self.grace = grace

@@ -23,12 +23,21 @@ public struct CurfewState: Codable, Equatable, Sendable {
 
     public var unlockCount: Int
 
+    /// When the blocked period ends in which the latest grace was bought.
+    /// While it is in the future, the shield coming back after that grace waits out a cooldown.
+    public var gracedPeriodEndsAt: Date?
+
     /// The unlock delay that is running, if any.
     /// Not persisted: lost on restart.
     public var pendingDelay: PendingDelay?
 
+    /// Where the challenge cooldown stands, on the awake clock.
+    /// Not persisted: lost on restart, which starts the cooldown over.
+    public var cooldown: CooldownPhase?
+
     private enum CodingKeys: String, CodingKey {
         case unlockedUntil
+        case gracedPeriodEndsAt
         case lastSeen
         case clockRolledBack
         case unlockCount
@@ -39,8 +48,12 @@ public struct CurfewState: Codable, Equatable, Sendable {
         lastSeen: Date,
         clockRolledBack: Bool = false,
         unlockCount: Int = 0,
-        pendingDelay: PendingDelay? = nil
+        gracedPeriodEndsAt: Date? = nil,
+        pendingDelay: PendingDelay? = nil,
+        cooldown: CooldownPhase? = nil
     ) {
+        self.gracedPeriodEndsAt = gracedPeriodEndsAt
+        self.cooldown = cooldown
         self.pendingDelay = pendingDelay
         self.unlockedUntil = unlockedUntil
         self.lastSeen = lastSeen
@@ -55,6 +68,12 @@ public struct PendingDelay: Equatable, Sendable {
 
     /// When the blocked period the delay started in ends.
     public var periodEndsAt: Date?
+}
+
+public enum CooldownPhase: Equatable, Sendable {
+    /// The cooldown ends at this instant of the awake clock.
+    case running(endsAtUptime: TimeInterval)
+    case finished
 }
 
 /// What a submit did to the state, and what the agent is told about it.
@@ -79,6 +98,8 @@ public enum ShieldDecision: Equatable, Sendable {
     case shielded(ShieldReason)
     /// The unlock delay is running and the shield stays up.
     case delaying(remaining: TimeInterval)
+    /// A grace ended and the challenge is not offered yet.
+    case cooling(reason: ShieldReason, remaining: TimeInterval)
 }
 
 /// The curfew rules, as a pure function of state, config and the clock.
@@ -110,6 +131,7 @@ public struct CurfewPolicy: Sendable {
         awakeUptime: TimeInterval
     ) -> CurfewState {
         var updated = state
+        let period = schedule.period(at: now)
 
         if now < state.lastSeen.addingTimeInterval(-Self.clockTolerance) {
             updated.clockRolledBack = true
@@ -117,20 +139,47 @@ public struct CurfewPolicy: Sendable {
             // Without this, winding back an hour is an hour of free time.
             updated.unlockedUntil = nil
             updated.pendingDelay = nil
+            updated.cooldown = nil
         } else if state.clockRolledBack, now >= state.lastSeen {
             updated.clockRolledBack = false
         }
 
         if let pendingDelay = updated.pendingDelay {
-            if schedule.period(at: now) == .free || pendingDelay.periodEndsAt.map({ now >= $0 }) == true {
+            if period == .free || pendingDelay.periodEndsAt.map({ now >= $0 }) == true {
                 updated.pendingDelay = nil
             } else if awakeUptime >= pendingDelay.endsAtUptime {
                 updated = unlocked(updated, now: now)
             }
         }
 
+        updated.cooldown = evaluateCooldown(updated, period: period, now: now, awakeUptime: awakeUptime).phase
         updated.lastSeen = max(state.lastSeen, now)
         return updated
+    }
+
+    /// The cooldown phase after folding in the clock, and the seconds left while it runs.
+    /// A phase that has not started yet counts as the full length, so a decision made before the first tick is closed.
+    private func evaluateCooldown(
+        _ state: CurfewState,
+        period: CurfewPeriod,
+        now: Date,
+        awakeUptime: TimeInterval
+    ) -> (phase: CooldownPhase?, remaining: TimeInterval?) {
+        guard !state.clockRolledBack, state.pendingDelay == nil, period != .free,
+            let gracedPeriodEndsAt = state.gracedPeriodEndsAt, now < gracedPeriodEndsAt,
+            state.unlockedUntil.map({ $0 <= now }) ?? true
+        else { return (nil, nil) }
+
+        switch state.cooldown {
+        case nil where config.challengeCooldown > 0:
+            return (.running(endsAtUptime: awakeUptime + config.challengeCooldown), config.challengeCooldown)
+        case .running(let endsAtUptime)?:
+            return awakeUptime >= endsAtUptime
+                ? (.finished, nil)
+                : (state.cooldown, endsAtUptime - awakeUptime)
+        default:
+            return (state.cooldown, nil)
+        }
     }
 
     public func decide(
@@ -156,6 +205,11 @@ public struct CurfewPolicy: Sendable {
         guard let until = state.unlockedUntil, until > now else {
             if let pendingDelay = state.pendingDelay {
                 return .delaying(remaining: max(0, pendingDelay.endsAtUptime - awakeUptime))
+            }
+            if let cooldownRemainingTime = evaluateCooldown(
+                state, period: period, now: now, awakeUptime: awakeUptime
+            ).remaining {
+                return .cooling(reason: .schedule(period), remaining: cooldownRemainingTime)
             }
             return .shielded(.schedule(period))
         }
@@ -199,6 +253,8 @@ public struct CurfewPolicy: Sendable {
             return reject("The shield is not up.")
         case .delaying:
             return reject("An unlock is already counting down.")
+        case .cooling:
+            return reject("The string is not available yet.")
         case .shielded(.clockRolledBack):
             return reject(
                 "The system clock was moved backwards. "
@@ -236,6 +292,8 @@ public struct CurfewPolicy: Sendable {
         updated.unlockedUntil = now.addingTimeInterval(schedule.grace(for: period))
         updated.unlockCount += 1
         updated.pendingDelay = nil
+        updated.cooldown = nil
+        updated.gracedPeriodEndsAt = schedule.nextShieldFall(after: now) ?? .distantFuture
         updated.lastSeen = max(state.lastSeen, now)
         return updated
     }

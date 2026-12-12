@@ -140,7 +140,7 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
                     self?.submit(text)
                 }
             }
-        case .countdown(let text):
+        case .countdown(let text), .cooldown(let text):
             clearShownChallenge()
             shield.model.countdown = text
         case .blocked, .clear:

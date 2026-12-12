@@ -177,3 +177,26 @@ func unlockDelayRoundTrips() throws {
     let data = try JSONEncoder().encode(config)
     #expect(try JSONDecoder().decode(CurfewConfig.self, from: data).unlockDelay == 90)
 }
+
+// MARK: - challengeCooldown
+
+@Test("The challenge cooldown defaults to five minutes, also when the key is missing")
+func challengeCooldownDefaults() throws {
+    #expect(CurfewConfig.default.challengeCooldown == 300)
+    #expect(try decode("{}").challengeCooldown == 300)
+}
+
+@Test("The challenge cooldown is clamped to its bounds, zero stays zero")
+func challengeCooldownClamps() throws {
+    #expect(CurfewConfig(challengeCooldown: -5).challengeCooldown == 0)
+    #expect(CurfewConfig(challengeCooldown: 0).challengeCooldown == 0)
+    #expect(CurfewConfig(challengeCooldown: 99_999).challengeCooldown == 3600)
+    #expect(try decode(#"{"challengeCooldown":99999}"#).challengeCooldown == 3600)
+}
+
+@Test("The challenge cooldown round-trips")
+func challengeCooldownRoundTrips() throws {
+    let config = CurfewConfig(challengeCooldown: 90)
+    let data = try JSONEncoder().encode(config)
+    #expect(try JSONDecoder().decode(CurfewConfig.self, from: data).challengeCooldown == 90)
+}
