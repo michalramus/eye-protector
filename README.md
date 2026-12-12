@@ -61,6 +61,22 @@ Session length, break length, the pre-break warning and launch-at-login, from
 the menu bar during a session or the gear on the overlay while idle. Session
 1–180 min, break 5–600 s.
 
+## Anki flashcards
+
+Optional. Before a session starts you review a few due Anki cards on the main
+display.
+
+1. Install Anki desktop and the AnkiConnect add-on (code `2055492159`), then
+   restart Anki.
+2. In Settings turn on "Anki flashcards before a session", set the deck (empty
+   means all decks) and the card count (1–10).
+3. Click Start session. Space shows the answer, keys 1–4 grade
+   Again/Hard/Good/Easy. Grades are sent to Anki after the last card.
+
+If Anki is not running, has no due cards, or does not answer within 3 s, the
+session starts as usual. Leaving the review early (for example a break begins)
+sends only the grades already given. Errors sending grades are only logged.
+
 ## Skipping and quitting
 
 Both show a hundred random alphanumeric characters that must be retyped
