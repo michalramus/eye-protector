@@ -131,6 +131,7 @@ public struct CurfewPolicy: Sendable {
         awakeUptime: TimeInterval
     ) -> CurfewState {
         var updated = state
+        let period = schedule.period(at: now)
 
         if now < state.lastSeen.addingTimeInterval(-Self.clockTolerance) {
             updated.clockRolledBack = true
@@ -144,51 +145,40 @@ public struct CurfewPolicy: Sendable {
         }
 
         if let pendingDelay = updated.pendingDelay {
-            if schedule.period(at: now) == .free || pendingDelay.periodEndsAt.map({ now >= $0 }) == true {
+            if period == .free || pendingDelay.periodEndsAt.map({ now >= $0 }) == true {
                 updated.pendingDelay = nil
             } else if awakeUptime >= pendingDelay.endsAtUptime {
                 updated = unlocked(updated, now: now)
             }
         }
 
-        updated = observingCooldown(updated, now: now, awakeUptime: awakeUptime)
+        updated.cooldown = evaluateCooldown(updated, period: period, now: now, awakeUptime: awakeUptime).phase
         updated.lastSeen = max(state.lastSeen, now)
         return updated
     }
 
-    /// Starts, finishes or drops the cooldown.
-    private func observingCooldown(_ state: CurfewState, now: Date, awakeUptime: TimeInterval) -> CurfewState {
-        var updated = state
-        guard isCooldownApplicable(state, now: now) else {
-            updated.cooldown = nil
-            return updated
-        }
+    /// The cooldown phase after folding in the clock, and the seconds left while it runs.
+    /// A phase that has not started yet counts as the full length, so a decision made before the first tick is closed.
+    private func evaluateCooldown(
+        _ state: CurfewState,
+        period: CurfewPeriod,
+        now: Date,
+        awakeUptime: TimeInterval
+    ) -> (phase: CooldownPhase?, remaining: TimeInterval?) {
+        guard !state.clockRolledBack, state.pendingDelay == nil, period != .free,
+            let gracedPeriodEndsAt = state.gracedPeriodEndsAt, now < gracedPeriodEndsAt,
+            state.unlockedUntil.map({ $0 <= now }) ?? true
+        else { return (nil, nil) }
+
         switch state.cooldown {
         case nil where config.challengeCooldown > 0:
-            updated.cooldown = .running(endsAtUptime: awakeUptime + config.challengeCooldown)
-        case .running(let endsAtUptime)? where awakeUptime >= endsAtUptime:
-            updated.cooldown = .finished
+            return (.running(endsAtUptime: awakeUptime + config.challengeCooldown), config.challengeCooldown)
+        case .running(let endsAtUptime)?:
+            return awakeUptime >= endsAtUptime
+                ? (.finished, nil)
+                : (state.cooldown, endsAtUptime - awakeUptime)
         default:
-            break
-        }
-        return updated
-    }
-
-    /// Whether the shield is up in the same blocked period as a grace that has ended.
-    private func isCooldownApplicable(_ state: CurfewState, now: Date) -> Bool {
-        guard !state.clockRolledBack, state.pendingDelay == nil,
-            let gracedPeriodEndsAt = state.gracedPeriodEndsAt, now < gracedPeriodEndsAt,
-            schedule.period(at: now) != .free
-        else { return false }
-        return state.unlockedUntil.map { $0 <= now } ?? true
-    }
-
-    private func cooldownRemaining(_ state: CurfewState, now: Date, awakeUptime: TimeInterval) -> TimeInterval? {
-        guard isCooldownApplicable(state, now: now) else { return nil }
-        switch state.cooldown {
-        case nil: return config.challengeCooldown > 0 ? config.challengeCooldown : nil
-        case .running(let endsAtUptime)?: return endsAtUptime > awakeUptime ? endsAtUptime - awakeUptime : nil
-        case .finished?: return nil
+            return (state.cooldown, nil)
         }
     }
 
@@ -216,8 +206,10 @@ public struct CurfewPolicy: Sendable {
             if let pendingDelay = state.pendingDelay {
                 return .delaying(remaining: max(0, pendingDelay.endsAtUptime - awakeUptime))
             }
-            if let remaining = cooldownRemaining(state, now: now, awakeUptime: awakeUptime) {
-                return .cooling(reason: .schedule(period), remaining: remaining)
+            if let cooldownRemainingTime = evaluateCooldown(
+                state, period: period, now: now, awakeUptime: awakeUptime
+            ).remaining {
+                return .cooling(reason: .schedule(period), remaining: cooldownRemainingTime)
             }
             return .shielded(.schedule(period))
         }
