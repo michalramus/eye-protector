@@ -18,7 +18,8 @@ extension ShieldDecision {
         case .delaying:
             return wasDelaying ? nil : "delay started"
         case .shielded(let reason):
-            return wasUp && !wasDelaying ? nil : "shield up (\(reason.text))"
+            if wasDelaying { return "delay cancelled (\(reason.text))" }
+            return wasUp ? nil : "shield up (\(reason.text))"
         case .clear, .warning:
             return wasUp ? "shield down" : nil
         }

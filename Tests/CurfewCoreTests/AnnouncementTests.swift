@@ -44,3 +44,8 @@ func staysQuietOnFirstClear() {
 func staysQuietClearToWarning() {
     #expect(ShieldDecision.announcement(from: clearDecision, to: .warning(raisesAt: Date())) == nil)
 }
+
+@Test("A delay that ends in a shield, not in a clear, is a cancel and not a shield rising")
+func announcesDelayCancelled() {
+    #expect(ShieldDecision.announcement(from: .delaying(remaining: 5), to: .shielded(.clockRolledBack)) == "delay cancelled (clock rolled back)")
+}
