@@ -8,9 +8,10 @@ let package = Package(
         .target(name: "EyeProtectorCore"),
         .target(name: "CurfewCore"),
         .target(name: "AnkiCore"),
+        .target(name: "MediaGuardCore"),
         .target(
             name: "ShieldUI",
-            dependencies: ["EyeProtectorCore"]
+            dependencies: ["EyeProtectorCore", "MediaGuardCore"]
         ),
         .executableTarget(
             name: "EyeProtectorApp",
@@ -27,6 +28,10 @@ let package = Package(
         .testTarget(
             name: "AnkiCoreTests",
             dependencies: ["AnkiCore"]
+        ),
+        .testTarget(
+            name: "MediaGuardCoreTests",
+            dependencies: ["MediaGuardCore"]
         ),
         .testTarget(
             name: "CurfewCoreTests",
