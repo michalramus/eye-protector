@@ -61,6 +61,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return wasDefault == false ? .login : .user
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        cycle.releaseMediaGuard()
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }

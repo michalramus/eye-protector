@@ -109,6 +109,20 @@ shut down. All three are deliberate — ADR 0004.
 - [ ] Anki not responding: the UI stays responsive, no watchdog kill
 - [ ] Other display during loading or review: hint text, Start, Settings and Quit disabled; clicking it does not break Space/1-4 on the main display
 
+## Sound during a break
+
+- [ ] Play Spotify or a YouTube video, wait for a break. Pass: playback
+      pauses and the output is muted
+- [ ] During the break, unmute with the volume keys or press play in another
+      way. Pass: within about 3 seconds it is muted and paused again
+- [ ] After the break: the volume is back, nothing plays until started by hand
+- [ ] Mute before the break. Pass: still muted after it
+- [ ] Idle overlay (not a break): sound is left alone
+- [ ] Kill the app (`pkill EyeProtectorApp`) during a break, relaunch it.
+      Pass: sound comes back once it starts in Idle
+- [ ] Break while Curfew's shield is up, then the break ends. Pass: still
+      muted until Curfew's shield comes down too
+
 ## Safety nets
 
 - [ ] With the dead-man's switch temporarily shortened, a Break that never
@@ -239,6 +253,21 @@ Set it back afterwards.
       "Quit Eye Protector". Pass: the popover widens and the entire challenge
       string is readable, with nothing clipped at either edge; cancelling
       returns it to its normal width
+
+### Sound
+
+- [ ] Play Spotify or a YouTube video, let the shield come up. Pass: playback
+      pauses and the output is muted; the same on the delay and cooldown
+      screens
+- [ ] Unmute with the volume keys on the shield. Pass: muted again within
+      about 3 seconds
+- [ ] Pass the challenge. Pass: volume back, nothing plays
+- [ ] Mute before the shield. Pass: still muted after it
+- [ ] Kill the agent during the shield
+      (`pkill -f 'Curfew.app.*--agent'`) and let it come back. Pass: the
+      shield and the mute stay; after the shield comes down the sound is back
+- [ ] A device without a mute control (some USB or HDMI outputs). Pass: its
+      volume goes to zero and comes back to where it was
 
 ### Journal
 

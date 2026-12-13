@@ -165,6 +165,33 @@ saved about a second after the last edit, and when switching entries, closing
 the journal or when the shield comes down. An entry that was only opened is
 never rewritten. Other displays show the plain shield.
 
+## Sound while the shield is up
+
+When the shield comes up, including the unlock delay and cooldown screens,
+whatever is Now Playing is paused and the output device is muted. Every 3
+seconds while the shield is up the mute is checked: an unmute is undone and
+pause is sent again. Pause is also re-sent every 30 seconds. When the shield comes down
+the output is unmuted only if Curfew muted it; playback is not resumed. A
+device without a mute control has its volume set to zero and put back. The
+agent does this, as the user; the daemon has no part in it.
+
+The record both apps share is `~/Library/Application Support/MediaGuard/record.json`.
+It lists which app holds the shield (by process id) and what to restore, so
+Curfew lifting never unmutes while an Eye Protector break is still on, and the
+other way round. Changes are made under a `flock`
+(waiting at most a second) and written atomically, before anything is muted:
+if the record cannot be saved, the pause still happens but the mute does not,
+and the save is retried on the next check. A re-check only takes the lock when
+something needs changing. A holder whose process is gone is dropped within a
+few seconds by whichever app is still running, and an app that crashed clears
+its own hold the next time it starts with no shield up. A record that cannot
+be read is treated as owing an unmute, given back once nobody holds the shield.
+
+Pausing uses `MRMediaRemoteSendCommand` from the private MediaRemote framework.
+It is not a public API and may stop working in a future macOS; if it cannot be
+loaded the pause is skipped and muting still works. The media play/pause key is
+not simulated, because it toggles and could start playback.
+
 ## Install and uninstall
 
 ```
