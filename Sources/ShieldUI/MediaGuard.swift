@@ -48,8 +48,9 @@ private final class MediaGuardWorker: @unchecked Sendable {
     let queue = DispatchQueue(label: "eye-protector.media-guard")
     private let holder: String
     private let store: MediaGuardStore
-    /// Only touched on `queue`.
-    private var isHolding = false
+    /// Only touched on `queue`, like `pauseCadence`.
+    private var holdSync = HoldSync()
+    private var pauseCadence = PauseCadence(interval: 30)
 
     init(holder: String, store: MediaGuardStore) {
         self.holder = holder
@@ -57,34 +58,54 @@ private final class MediaGuardWorker: @unchecked Sendable {
     }
 
     func setHolding(_ holding: Bool) {
-        isHolding = holding
+        holdSync.want(holding)
+        saveHold()
+    }
+
+    /// Writes the wanted hold or release; a failure is retried on the next re-check.
+    private func saveHold() {
+        guard let holding = holdSync.isHoldWanted else { return }
         let holder = self.holder
         let pid = getpid()
-        perform { record in
+        let isSaved = perform { record in
             holding
                 ? record.hold(holder, pid: pid, output: OutputDevice.read())
                 : record.release(holder)
         }
+        if isSaved { holdSync.markSaved(holding) }
     }
 
-    /// Silences again while holding, and drops holders whose app died.
+    /// Retries a failed save, silences again while holding, and drops holders whose app died.
+    /// Takes the lock only when a dry run on the unlocked record finds something to do.
     func recheck() {
+        if holdSync.needsSave {
+            saveHold()
+            return
+        }
+        let isHolding = holdSync.isHoldSaved == true
         guard isHolding || store.hasRecord else { return }
-        let holding = isHolding
         let holder = self.holder
         let pid = getpid()
-        perform { record in
+        let isPauseDue = isHolding && pauseCadence.isDue(at: Date())
+        let change = { (record: inout MediaGuardRecord) -> [MediaGuardAction] in
             let restoreActions = record.dropHolders(isAlive: Self.isProcessAlive)
-            guard holding else { return restoreActions }
-            return restoreActions + record.recheck(holder, pid: pid, output: OutputDevice.read(), isPauseDue: true)
+            guard isHolding else { return restoreActions }
+            let output = OutputDevice.read()
+            return restoreActions + record.recheck(holder, pid: pid, output: output, isPauseDue: isPauseDue)
         }
+
+        let savedRecord = store.readRecord()
+        var previewRecord = savedRecord
+        let previewActions = change(&previewRecord)
+        guard !previewActions.isEmpty || previewRecord != savedRecord else { return }
+        perform(change)
     }
 
     /// Saves the change, then runs its actions, inside the lock; false when saving failed.
     @discardableResult
     private func perform(_ change: (inout MediaGuardRecord) -> [MediaGuardAction]) -> Bool {
         do {
-            try store.perform(change, execute: Self.execute)
+            try store.perform(change, execute: execute)
             return true
         } catch {
             NSLog("media guard: %@", String(describing: error))
@@ -92,9 +113,11 @@ private final class MediaGuardWorker: @unchecked Sendable {
         }
     }
 
-    private static func execute(_ action: MediaGuardAction) {
+    private func execute(_ action: MediaGuardAction) {
         switch action {
-        case .pause: NowPlaying.pause()
+        case .pause:
+            NowPlaying.pause()
+            pauseCadence.markPaused(at: Date())
         case .mute: OutputDevice.setMuted(true)
         case .unmute: OutputDevice.setMuted(false)
         case .setVolume(let volume): OutputDevice.setVolume(volume)
