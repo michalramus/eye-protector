@@ -1,0 +1,192 @@
+import AudioToolbox
+import CoreAudio
+import Foundation
+import MediaGuardCore
+
+/// Pauses Now Playing and mutes the output while a shield is up, and restores the output after.
+///
+/// All work runs on a private queue so the main thread never waits on the shared lock.
+@MainActor
+public final class MediaGuard {
+    private let worker: MediaGuardWorker
+    private var isShieldUp: Bool?
+    private let recheckTimer: any DispatchSourceTimer
+
+    /// `holder` names this app in the record shared with the other shield app.
+    public init(holder: String, recheckInterval: TimeInterval = 3) {
+        let worker = MediaGuardWorker(holder: holder, store: MediaGuardStore(path: Self.makeStorePath()))
+        self.worker = worker
+        recheckTimer = DispatchSource.makeTimerSource(queue: worker.queue)
+        recheckTimer.schedule(deadline: .now() + recheckInterval, repeating: recheckInterval)
+        recheckTimer.setEventHandler { worker.recheck() }
+        recheckTimer.resume()
+    }
+
+    /// Holds or releases on change; the first call also clears a hold left by a crash.
+    public func setShieldUp(_ shieldUp: Bool) {
+        guard isShieldUp != shieldUp else { return }
+        isShieldUp = shieldUp
+        let worker = self.worker
+        worker.queue.async { worker.setHolding(shieldUp) }
+    }
+
+    /// Releases before the process ends; waits for the release to finish.
+    public func releaseNow() {
+        isShieldUp = false
+        let worker = self.worker
+        worker.queue.sync { worker.setHolding(false) }
+    }
+
+    /// The record shared by both apps of this user.
+    private static func makeStorePath() -> String {
+        NSHomeDirectory() + "/Library/Application Support/MediaGuard/record.json"
+    }
+}
+
+/// The queue-bound half of `MediaGuard`.
+private final class MediaGuardWorker: @unchecked Sendable {
+    let queue = DispatchQueue(label: "eye-protector.media-guard")
+    private let holder: String
+    private let store: MediaGuardStore
+    /// Only touched on `queue`.
+    private var isHolding = false
+
+    init(holder: String, store: MediaGuardStore) {
+        self.holder = holder
+        self.store = store
+    }
+
+    func setHolding(_ holding: Bool) {
+        isHolding = holding
+        let holder = self.holder
+        let pid = getpid()
+        perform { record in
+            holding
+                ? record.hold(holder, pid: pid, output: OutputDevice.read())
+                : record.release(holder)
+        }
+    }
+
+    /// Silences again while holding, and drops holders whose app died.
+    func recheck() {
+        guard isHolding || store.hasRecord else { return }
+        let holding = isHolding
+        perform { record in
+            let restoreActions = record.dropHolders(isAlive: Self.isProcessAlive)
+            return holding ? restoreActions + record.recheck(output: OutputDevice.read()) : restoreActions
+        }
+    }
+
+    /// Runs the actions inside the lock, so the other app never reads a half-done change.
+    private func perform(_ change: @escaping (inout MediaGuardRecord) -> [MediaGuardAction]) {
+        do {
+            try store.update { record in
+                for action in change(&record) {
+                    Self.execute(action)
+                }
+            }
+        } catch {
+            NSLog("media guard: %@", String(describing: error))
+        }
+    }
+
+    private static func execute(_ action: MediaGuardAction) {
+        switch action {
+        case .pause: NowPlaying.pause()
+        case .mute: OutputDevice.setMuted(true)
+        case .unmute: OutputDevice.setMuted(false)
+        case .setVolume(let volume): OutputDevice.setVolume(volume)
+        }
+    }
+
+    private static func isProcessAlive(_ pid: Int32) -> Bool {
+        kill(pid, 0) == 0 || errno == EPERM
+    }
+}
+
+/// Sends pause to whatever is Now Playing, through the private MediaRemote framework.
+/// Silently does nothing if the framework or symbol is missing.
+private enum NowPlaying {
+    private typealias SendCommand = @convention(c) (Int32, CFDictionary?) -> Bool
+
+    /// `kMRPause`; pause rather than toggle, which could start playback.
+    private static let pauseCommand: Int32 = 1
+
+    private static let sendCommand: SendCommand? = {
+        let path = "/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote"
+        guard let handle = dlopen(path, RTLD_LAZY),
+            let symbol = dlsym(handle, "MRMediaRemoteSendCommand")
+        else { return nil }
+        return unsafeBitCast(symbol, to: SendCommand.self)
+    }()
+
+    static func pause() {
+        _ = sendCommand?(pauseCommand, nil)
+    }
+}
+
+/// Mute and volume of the default output device through CoreAudio.
+private enum OutputDevice {
+    private static let muteAddress = AudioObjectPropertyAddress(
+        mSelector: kAudioDevicePropertyMute,
+        mScope: kAudioObjectPropertyScopeOutput,
+        mElement: kAudioObjectPropertyElementMain)
+
+    private static let volumeAddress = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+        mScope: kAudioObjectPropertyScopeOutput,
+        mElement: kAudioObjectPropertyElementMain)
+
+    static func read() -> OutputReading {
+        guard let deviceID = getDefaultDeviceID() else { return OutputReading(isMuted: nil, volume: nil) }
+        let muteValue: UInt32? = getValue(deviceID, address: muteAddress)
+        let volumeValue: Float32? = getValue(deviceID, address: volumeAddress)
+        return OutputReading(isMuted: muteValue.map { $0 != 0 }, volume: volumeValue)
+    }
+
+    static func setMuted(_ muted: Bool) {
+        guard let deviceID = getDefaultDeviceID() else { return }
+        setValue(deviceID, address: muteAddress, value: UInt32(muted ? 1 : 0))
+    }
+
+    static func setVolume(_ volume: Float) {
+        guard let deviceID = getDefaultDeviceID() else { return }
+        setValue(deviceID, address: volumeAddress, value: Float32(volume))
+    }
+
+    private static func getDefaultDeviceID() -> AudioObjectID? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        var deviceID = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        let status = AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &deviceID)
+        guard status == noErr, deviceID != kAudioObjectUnknown else { return nil }
+        return deviceID
+    }
+
+    /// The property's value, or nil when the device lacks it or cannot change it.
+    private static func getValue<Value: BitwiseCopyable>(_ deviceID: AudioObjectID, address: AudioObjectPropertyAddress) -> Value? {
+        var propertyAddress = address
+        guard AudioObjectHasProperty(deviceID, &propertyAddress) else { return nil }
+        var isSettable: DarwinBoolean = false
+        guard AudioObjectIsPropertySettable(deviceID, &propertyAddress, &isSettable) == noErr,
+            isSettable.boolValue
+        else { return nil }
+        var size = UInt32(MemoryLayout<Value>.size)
+        let valuePointer = UnsafeMutablePointer<Value>.allocate(capacity: 1)
+        defer { valuePointer.deallocate() }
+        let status = AudioObjectGetPropertyData(deviceID, &propertyAddress, 0, nil, &size, valuePointer)
+        return status == noErr ? valuePointer.pointee : nil
+    }
+
+    private static func setValue<Value: BitwiseCopyable>(_ deviceID: AudioObjectID, address: AudioObjectPropertyAddress, value: Value) {
+        var propertyAddress = address
+        var propertyValue = value
+        let size = UInt32(MemoryLayout<Value>.size)
+        let status = AudioObjectSetPropertyData(deviceID, &propertyAddress, 0, nil, size, &propertyValue)
+        if status != noErr { NSLog("media guard: setting output property failed (%d)", status) }
+    }
+}
