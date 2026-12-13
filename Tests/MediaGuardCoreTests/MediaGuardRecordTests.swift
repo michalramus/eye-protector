@@ -9,3 +9,10 @@ func holdPausesAndMutes() {
     var record = MediaGuardRecord()
     #expect(record.hold("curfew", pid: 10, output: playing) == [.pause, .mute])
 }
+
+@Test("Shield down unmutes what the hold muted")
+func releaseUnmutes() {
+    var record = MediaGuardRecord()
+    _ = record.hold("curfew", pid: 10, output: playing)
+    #expect(record.release("curfew") == [.unmute])
+}
