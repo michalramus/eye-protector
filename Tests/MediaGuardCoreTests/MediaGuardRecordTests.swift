@@ -16,3 +16,10 @@ func releaseUnmutes() {
     _ = record.hold("curfew", pid: 10, output: playing)
     #expect(record.release("curfew") == [.unmute])
 }
+
+@Test("Output already muted is left muted after release")
+func alreadyMutedStaysMuted() {
+    var record = MediaGuardRecord()
+    #expect(record.hold("curfew", pid: 10, output: OutputReading(isMuted: true, volume: 0.5)) == [.pause])
+    #expect(record.release("curfew") == [])
+}

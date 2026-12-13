@@ -18,17 +18,31 @@ public enum MediaGuardAction: Equatable, Sendable {
     case unmute
 }
 
+/// How to give the output back once no holder is left.
+public enum OutputRestore: Codable, Equatable, Sendable {
+    case unmute
+}
+
 /// Shared record of which apps hold the shield and what to restore after the last one.
 public struct MediaGuardRecord: Codable, Equatable, Sendable {
+    /// Nil when the output was silent before we touched it.
+    public private(set) var restore: OutputRestore?
+
     public init() {}
 
     /// Registers a holder and returns what silences the machine.
     public mutating func hold(_ holder: String, pid: Int32, output: OutputReading) -> [MediaGuardAction] {
-        [.pause, .mute]
+        guard output.isMuted == false else { return [.pause] }
+        restore = .unmute
+        return [.pause, .mute]
     }
 
     /// Removes a holder and returns what restores the output once no holder is left.
     public mutating func release(_ holder: String) -> [MediaGuardAction] {
-        [.unmute]
+        guard let restore else { return [] }
+        self.restore = nil
+        switch restore {
+        case .unmute: return [.unmute]
+        }
     }
 }
