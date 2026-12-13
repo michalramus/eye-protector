@@ -30,11 +30,18 @@ public final class MediaGuard {
         worker.queue.async { worker.setHolding(shieldUp) }
     }
 
-    /// Releases before the process ends; waits for the release to finish.
-    public func releaseNow() {
+    /// Releases before the process ends; waits at most `timeout` for the release to finish.
+    public func releaseNow(timeout: TimeInterval = 1) {
         isShieldUp = false
         let worker = self.worker
-        worker.queue.sync { worker.setHolding(false) }
+        let releaseFinished = DispatchSemaphore(value: 0)
+        worker.queue.async {
+            worker.setHolding(false)
+            releaseFinished.signal()
+        }
+        if releaseFinished.wait(timeout: .now() + timeout) == .timedOut {
+            NSLog("media guard: release did not finish in time")
+        }
     }
 
     /// The record shared by both apps of this user.
