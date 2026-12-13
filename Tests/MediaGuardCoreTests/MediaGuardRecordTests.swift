@@ -63,3 +63,19 @@ func deadHolderDropped() {
     #expect(record.dropHolders(isAlive: { _ in false }) == [.unmute])
     #expect(record.holders.isEmpty)
 }
+
+@Test("A read-only mute that is on is left alone")
+func readOnlyMutedLeftAlone() {
+    var record = MediaGuardRecord()
+    let output = OutputReading(isMuted: true, canSetMute: false, volume: 0.5)
+    #expect(record.hold("curfew", pid: 10, output: output) == [.pause])
+    #expect(record.release("curfew") == [])
+}
+
+@Test("A read-only mute that is off falls back to volume")
+func readOnlyUnmutedUsesVolume() {
+    var record = MediaGuardRecord()
+    let output = OutputReading(isMuted: false, canSetMute: false, volume: 0.5)
+    #expect(record.hold("curfew", pid: 10, output: output) == [.pause, .setVolume(0)])
+    #expect(record.release("curfew") == [.setVolume(0.5)])
+}

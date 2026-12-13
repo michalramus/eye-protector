@@ -3,10 +3,14 @@ import Foundation
 /// The default output device's mute and volume as read now; nil where the device lacks it.
 public struct OutputReading: Equatable, Sendable {
     public var isMuted: Bool?
+    /// False for a mute that can be read but not changed.
+    public var canSetMute: Bool
+    /// Nil also when the volume cannot be changed.
     public var volume: Float?
 
-    public init(isMuted: Bool?, volume: Float?) {
+    public init(isMuted: Bool?, canSetMute: Bool = true, volume: Float?) {
         self.isMuted = isMuted
+        self.canSetMute = canSetMute
         self.volume = volume
     }
 }
@@ -42,12 +46,13 @@ public struct MediaGuardRecord: Codable, Equatable, Sendable {
 
     /// Pauses, and mutes output that is still audible, remembering how to undo the first mute.
     private mutating func silence(_ output: OutputReading) -> [MediaGuardAction] {
-        if output.isMuted == false {
+        if output.isMuted == true { return [.pause] }
+        if output.isMuted == false, output.canSetMute {
             restore = restore ?? .unmute
             return [.pause, .mute]
         }
-        // A device without mute is silenced by its volume instead.
-        if output.isMuted == nil, let volume = output.volume, volume > 0 {
+        // A device whose mute cannot be set is silenced by its volume instead.
+        if let volume = output.volume, volume > 0 {
             restore = restore ?? .setVolume(volume)
             return [.pause, .setVolume(0)]
         }
