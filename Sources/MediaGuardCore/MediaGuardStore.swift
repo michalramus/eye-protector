@@ -4,12 +4,15 @@ import Foundation
 public struct MediaGuardStore: Sendable {
     public let path: String
     private let writeData: @Sendable (Data, URL) throws -> Void
+    private let lockTimeout: TimeInterval
 
     public init(
         path: String,
+        lockTimeout: TimeInterval = 1,
         writeData: @escaping @Sendable (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }
     ) {
         self.path = path
+        self.lockTimeout = lockTimeout
         self.writeData = writeData
     }
 
@@ -41,16 +44,28 @@ public struct MediaGuardStore: Sendable {
         }
     }
 
-    /// Runs `body` holding the lock file; blocks while another process holds it.
+    /// Runs `body` holding the lock file; throws when another process keeps it past `lockTimeout`.
     private func withLock<Result>(_ body: () throws -> Result) throws -> Result {
         try FileManager.default.createDirectory(
             at: URL(fileURLWithPath: path).deletingLastPathComponent(), withIntermediateDirectories: true)
 
         let lockDescriptor = open(path + ".lock", O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
-        guard lockDescriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        guard lockDescriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         defer { close(lockDescriptor) }
-        flock(lockDescriptor, LOCK_EX)
+        try waitForLock(lockDescriptor)
         return try body()
+    }
+
+    /// Retries a non-blocking `flock` until it succeeds or the timeout passes.
+    private func waitForLock(_ lockDescriptor: Int32) throws {
+        let deadline = Date().addingTimeInterval(lockTimeout)
+        while flock(lockDescriptor, LOCK_EX | LOCK_NB) != 0 {
+            guard errno == EWOULDBLOCK || errno == EINTR else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            guard Date() < deadline else { throw POSIXError(.ETIMEDOUT) }
+            usleep(10_000)
+        }
     }
 
     /// Changes the saved record and writes it if it changed; returns the write error instead of throwing.

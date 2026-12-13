@@ -85,3 +85,16 @@ func unreadableRecordUnmutes() throws {
     #expect(try store.update { $0.release("eye-protector") } == [.unmute])
     #expect(!store.hasRecord)
 }
+
+@Test("A lock held elsewhere gives up after the timeout")
+func lockTimesOut() throws {
+    let storePath = makeStorePath()
+    let store = MediaGuardStore(path: storePath, lockTimeout: 0.1)
+    _ = try store.update { $0.hold("curfew", pid: 10, output: playing) }
+    let otherDescriptor = open(storePath + ".lock", O_RDWR)
+    defer { close(otherDescriptor) }
+    #expect(flock(otherDescriptor, LOCK_EX) == 0)
+    #expect(throws: (any Error).self) {
+        try store.update { $0.release("curfew") }
+    }
+}
