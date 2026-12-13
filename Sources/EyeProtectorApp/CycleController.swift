@@ -117,11 +117,8 @@ final class CycleController {
 
     /// Pauses and mutes during a Break only; Idle keeps its sound.
     private func updateMediaGuard() {
-        guard case .break = engine.state else {
-            mediaGuard.setShieldUp(false)
-            return
-        }
-        mediaGuard.setShieldUp(true)
+        let isBreak = if case .break = engine.state { true } else { false }
+        mediaGuard.setShieldUp(isBreak)
     }
 
     private func apply(_ effect: CycleEffect) {
