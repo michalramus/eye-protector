@@ -16,6 +16,11 @@ public struct MediaGuardStore: Sendable {
         self.writeData = writeData
     }
 
+    /// The saved record without taking the lock; writes are atomic, so it is whole but may be stale.
+    public func readRecord() -> MediaGuardRecord {
+        readRecord(at: URL(fileURLWithPath: path))
+    }
+
     /// True while a record is saved on disk.
     public var hasRecord: Bool {
         FileManager.default.fileExists(atPath: path)

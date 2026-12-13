@@ -98,3 +98,10 @@ func lockTimesOut() throws {
         try store.update { $0.release("curfew") }
     }
 }
+
+@Test("The record can be read without taking the lock")
+func readWithoutLock() throws {
+    let store = MediaGuardStore(path: makeStorePath())
+    _ = try store.update { $0.hold("curfew", pid: 10, output: playing) }
+    #expect(store.readRecord().holders == ["curfew": 10])
+}
