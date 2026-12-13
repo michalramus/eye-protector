@@ -35,8 +35,18 @@ public struct MediaGuardRecord: Codable, Equatable, Sendable {
     /// Registers a holder and returns what silences the machine.
     public mutating func hold(_ holder: String, pid: Int32, output: OutputReading) -> [MediaGuardAction] {
         holders[holder] = pid
+        return silence(output)
+    }
+
+    /// Returns what silences the machine again while anyone holds the shield.
+    public mutating func recheck(output: OutputReading) -> [MediaGuardAction] {
+        silence(output)
+    }
+
+    /// Pauses, and mutes output that is still audible, remembering how to undo the first mute.
+    private mutating func silence(_ output: OutputReading) -> [MediaGuardAction] {
         guard output.isMuted == false else { return [.pause] }
-        restore = .unmute
+        restore = restore ?? .unmute
         return [.pause, .mute]
     }
 

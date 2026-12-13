@@ -32,3 +32,10 @@ func twoHoldersUnmuteAfterBoth() {
     #expect(record.release("curfew") == [])
     #expect(record.release("eye-protector") == [.unmute])
 }
+
+@Test("Re-check pauses again and mutes output that was unmuted")
+func recheckMutesAgain() {
+    var record = MediaGuardRecord()
+    _ = record.hold("curfew", pid: 10, output: playing)
+    #expect(record.recheck(output: playing) == [.pause, .mute])
+}
