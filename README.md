@@ -33,8 +33,8 @@ time.
 
 When a break starts, whatever is Now Playing (Spotify, a podcast, a video in
 the browser) is paused and the output device is muted. Every 3 seconds while
-the break lasts this is done again, so something that starts playing or an
-unmute does not stick. When the break ends the output is unmuted only if this
+the break lasts the mute is checked: an unmute is undone and pause is sent
+again. Pause is also re-sent every 30 seconds. When the break ends the output is unmuted only if this
 app muted it; it stays muted if it already was. Playback is not resumed. The
 Idle overlay keeps its sound. A device without a mute control has its volume
 set to zero and the old volume put back.
@@ -42,10 +42,14 @@ set to zero and the old volume put back.
 The record both apps share is `~/Library/Application Support/MediaGuard/record.json`.
 It lists which app holds the shield (by process id) and what to restore, so
 Eye Protector ending a break never unmutes while Curfew's shield is still up,
-and the other way round. Changes are made under a `flock` and written
-atomically. A holder whose process is gone is dropped within a few seconds by
-whichever app is still running, and an app that crashed clears its own hold the
-next time it starts with no shield up.
+and the other way round. Changes are made under a `flock`
+(waiting at most a second) and written atomically, before anything is muted:
+if the record cannot be saved, the pause still happens but the mute does not,
+and the save is retried on the next check. A re-check only takes the lock when
+something needs changing. A holder whose process is gone is dropped within a
+few seconds by whichever app is still running, and an app that crashed clears
+its own hold the next time it starts with no shield up. A record that cannot
+be read is treated as owing an unmute, given back once nobody holds the shield.
 
 Pausing uses `MRMediaRemoteSendCommand` from the private MediaRemote framework.
 It is not a public API and may stop working in a future macOS; if it cannot be
