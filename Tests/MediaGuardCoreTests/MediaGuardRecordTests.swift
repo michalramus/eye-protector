@@ -39,3 +39,9 @@ func recheckMutesAgain() {
     _ = record.hold("curfew", pid: 10, output: playing)
     #expect(record.recheck(output: playing) == [.pause, .mute])
 }
+
+@Test("Re-check with no holder does nothing")
+func recheckWithoutHolder() {
+    var record = MediaGuardRecord()
+    #expect(record.recheck(output: playing) == [])
+}

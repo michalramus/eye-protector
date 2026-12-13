@@ -40,7 +40,8 @@ public struct MediaGuardRecord: Codable, Equatable, Sendable {
 
     /// Returns what silences the machine again while anyone holds the shield.
     public mutating func recheck(output: OutputReading) -> [MediaGuardAction] {
-        silence(output)
+        guard !holders.isEmpty else { return [] }
+        return silence(output)
     }
 
     /// Pauses, and mutes output that is still audible, remembering how to undo the first mute.
