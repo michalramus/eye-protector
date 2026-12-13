@@ -12,23 +12,19 @@ public struct OutputReading: Equatable, Sendable {
 }
 
 /// One thing to do to the media or the output device.
-public enum MediaGuardAction: Equatable, Sendable {
+public enum MediaGuardAction: Codable, Equatable, Sendable {
     case pause
     case mute
     case unmute
-}
-
-/// How to give the output back once no holder is left.
-public enum OutputRestore: Codable, Equatable, Sendable {
-    case unmute
+    case setVolume(Float)
 }
 
 /// Shared record of which apps hold the shield and what to restore after the last one.
 public struct MediaGuardRecord: Codable, Equatable, Sendable {
     /// Process id of each app holding the shield, by app name.
     public private(set) var holders: [String: Int32] = [:]
-    /// Nil when the output was silent before we touched it.
-    public private(set) var restore: OutputRestore?
+    /// What gives the output back after the last holder; nil when it was silent before we touched it.
+    public private(set) var restore: MediaGuardAction?
 
     public init() {}
 
@@ -46,9 +42,16 @@ public struct MediaGuardRecord: Codable, Equatable, Sendable {
 
     /// Pauses, and mutes output that is still audible, remembering how to undo the first mute.
     private mutating func silence(_ output: OutputReading) -> [MediaGuardAction] {
-        guard output.isMuted == false else { return [.pause] }
-        restore = restore ?? .unmute
-        return [.pause, .mute]
+        if output.isMuted == false {
+            restore = restore ?? .unmute
+            return [.pause, .mute]
+        }
+        // A device without mute is silenced by its volume instead.
+        if output.isMuted == nil, let volume = output.volume, volume > 0 {
+            restore = restore ?? .setVolume(volume)
+            return [.pause, .setVolume(0)]
+        }
+        return [.pause]
     }
 
     /// Removes a holder and returns what restores the output once no holder is left.
@@ -56,8 +59,6 @@ public struct MediaGuardRecord: Codable, Equatable, Sendable {
         holders[holder] = nil
         guard holders.isEmpty, let restore else { return [] }
         self.restore = nil
-        switch restore {
-        case .unmute: return [.unmute]
-        }
+        return [restore]
     }
 }

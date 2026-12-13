@@ -45,3 +45,11 @@ func recheckWithoutHolder() {
     var record = MediaGuardRecord()
     #expect(record.recheck(output: playing) == [])
 }
+
+@Test("Output without mute drops volume to zero and restores it")
+func volumeFallback() {
+    var record = MediaGuardRecord()
+    #expect(record.hold("curfew", pid: 10, output: OutputReading(isMuted: nil, volume: 0.4)) == [.pause, .setVolume(0)])
+    #expect(record.recheck(output: OutputReading(isMuted: nil, volume: 0.7)) == [.pause, .setVolume(0)])
+    #expect(record.release("curfew") == [.setVolume(0.4)])
+}
