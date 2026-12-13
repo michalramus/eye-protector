@@ -270,7 +270,7 @@ Set `journalDirectory` to a scratch folder, never to real notes.
 
 - [ ] Replace the app while installed: note the daemon and agent pids
       (`pgrep -fl 'Curfew.app.*(--daemon|--agent)'`), then
-      `sudo rm -rf /Applications/Curfew.app && cp -R Curfew.app /Applications/`.
+      the three-step swap from "Upgrading" in `docs/curfew.md` (copy to `.new`, `rm -rf`, `mv`).
       Pass: within about 15 seconds both pids change, the shield still works
       (challenge appears at night, `--status` answers) and
       `/Library/Application Support/Curfew/events.log` has
