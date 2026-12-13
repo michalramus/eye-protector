@@ -82,6 +82,7 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
 
     private func exitForRestart(_ reason: String) {
         NSLog("curfew agent: %@", reason)
+        mediaGuard.releaseNow()
         exit(EXIT_SUCCESS)
     }
 
