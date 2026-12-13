@@ -54,9 +54,20 @@ public struct MediaGuardRecord: Codable, Equatable, Sendable {
         return [.pause]
     }
 
+    /// Drops holders whose process is gone and returns what restores the output if none is left.
+    public mutating func dropHolders(isAlive: (Int32) -> Bool) -> [MediaGuardAction] {
+        holders = holders.filter { isAlive($0.value) }
+        return restoreIfUnheld()
+    }
+
     /// Removes a holder and returns what restores the output once no holder is left.
     public mutating func release(_ holder: String) -> [MediaGuardAction] {
         holders[holder] = nil
+        return restoreIfUnheld()
+    }
+
+    /// Hands back the restore once, when nobody holds the shield any more.
+    private mutating func restoreIfUnheld() -> [MediaGuardAction] {
         guard holders.isEmpty, let restore else { return [] }
         self.restore = nil
         return [restore]

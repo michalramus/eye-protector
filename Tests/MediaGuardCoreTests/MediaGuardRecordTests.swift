@@ -53,3 +53,13 @@ func volumeFallback() {
     #expect(record.recheck(output: OutputReading(isMuted: nil, volume: 0.7)) == [.pause, .setVolume(0)])
     #expect(record.release("curfew") == [.setVolume(0.4)])
 }
+
+@Test("A holder whose process died is dropped and the output restored")
+func deadHolderDropped() {
+    var record = MediaGuardRecord()
+    _ = record.hold("curfew", pid: 10, output: playing)
+    _ = record.hold("eye-protector", pid: 20, output: playing)
+    #expect(record.dropHolders(isAlive: { $0 == 20 }) == [])
+    #expect(record.dropHolders(isAlive: { _ in false }) == [.unmute])
+    #expect(record.holders.isEmpty)
+}
