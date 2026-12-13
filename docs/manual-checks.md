@@ -265,3 +265,16 @@ Set `journalDirectory` to a scratch folder, never to real notes.
 - [ ] Closing the journal gives the challenge back: type half the challenge,
       open the journal, close it. Pass: the typed part is still there and the
       challenge field takes keys at once
+
+### Upgrade while running
+
+- [ ] Replace the app while installed: note the daemon and agent pids
+      (`pgrep -fl 'Curfew.app.*(--daemon|--agent)'`), then
+      `sudo rm -rf /Applications/Curfew.app && cp -R Curfew.app /Applications/`.
+      Pass: within about 15 seconds both pids change, the shield still works
+      (challenge appears at night, `--status` answers) and
+      `/Library/Application Support/Curfew/events.log` has
+      `binary changed, restarting`
+- [ ] A running unlock delay starts over after the restart: pass a challenge,
+      replace the app during the countdown. Pass: the shield stays up with a
+      fresh challenge

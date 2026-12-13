@@ -182,6 +182,26 @@ there is none, and starts the daemon. The plists point at the binary that ran
 `--install`, so run it from `/Applications`, where the daemon expects to find
 it.
 
+### Upgrading
+
+Copy the new app over the old one (`cp -R Curfew.app /Applications/`). Both
+processes notice that their executable on disk changed (new inode, time or
+size), wait for it to stay the same for two checks of five seconds, log
+`binary changed, restarting` and exit. launchd (`KeepAlive`) starts the daemon
+and the agent again on the new binary, within about ten to fifteen seconds.
+`--install` is only needed when the plists change.
+
+- A missing or half-copied file is never acted on.
+- The daemon saves its state before it exits. A running unlock delay and a
+  challenge cooldown are held in memory only and start over, as after any
+  daemon restart. During a lockdown nothing weakens: the frozen config is
+  already on disk.
+- The agent also exits after three polls in a row whose answer it cannot
+  decode, or whose `protocolVersion` differs from its own, so a stale agent
+  cannot sit on "The daemon did not answer".
+- Only the launchd-run processes do this. A hand-run `--daemon` or `--agent`,
+  one under `CURFEW_ROOT`, and the standalone app keep running.
+
 ```
 sudo /Applications/Curfew.app/Contents/MacOS/Curfew --uninstall
 ```
