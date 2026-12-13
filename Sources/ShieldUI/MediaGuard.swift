@@ -140,8 +140,12 @@ private enum OutputDevice {
     static func read() -> OutputReading {
         guard let deviceID = getDefaultDeviceID() else { return OutputReading(isMuted: nil, volume: nil) }
         let muteValue: UInt32? = getValue(deviceID, address: muteAddress)
-        let volumeValue: Float32? = getValue(deviceID, address: volumeAddress)
-        return OutputReading(isMuted: muteValue.map { $0 != 0 }, volume: volumeValue)
+        let volumeValue: Float32? =
+            canSetValue(deviceID, address: volumeAddress) ? getValue(deviceID, address: volumeAddress) : nil
+        return OutputReading(
+            isMuted: muteValue.map { $0 != 0 },
+            canSetMute: canSetValue(deviceID, address: muteAddress),
+            volume: volumeValue)
     }
 
     static func setMuted(_ muted: Bool) {
@@ -167,14 +171,18 @@ private enum OutputDevice {
         return deviceID
     }
 
-    /// The property's value, or nil when the device lacks it or cannot change it.
+    /// True when the device has the property and lets it be changed.
+    private static func canSetValue(_ deviceID: AudioObjectID, address: AudioObjectPropertyAddress) -> Bool {
+        var propertyAddress = address
+        guard AudioObjectHasProperty(deviceID, &propertyAddress) else { return false }
+        var isSettable: DarwinBoolean = false
+        return AudioObjectIsPropertySettable(deviceID, &propertyAddress, &isSettable) == noErr && isSettable.boolValue
+    }
+
+    /// The property's value, or nil when the device lacks it.
     private static func getValue<Value: BitwiseCopyable>(_ deviceID: AudioObjectID, address: AudioObjectPropertyAddress) -> Value? {
         var propertyAddress = address
         guard AudioObjectHasProperty(deviceID, &propertyAddress) else { return nil }
-        var isSettable: DarwinBoolean = false
-        guard AudioObjectIsPropertySettable(deviceID, &propertyAddress, &isSettable) == noErr,
-            isSettable.boolValue
-        else { return nil }
         var size = UInt32(MemoryLayout<Value>.size)
         let valuePointer = UnsafeMutablePointer<Value>.allocate(capacity: 1)
         defer { valuePointer.deallocate() }
