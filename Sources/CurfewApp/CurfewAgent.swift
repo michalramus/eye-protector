@@ -88,7 +88,7 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
             do {
                 if case .status(let fresh) = try client.send(.status) {
                     status = fresh
-                    isMismatch = !fresh.isProtocolCurrent
+                    isMismatch = fresh.isDaemonNewerThanAgent
                 } else {
                     status = .unreachable(now: Date())
                 }

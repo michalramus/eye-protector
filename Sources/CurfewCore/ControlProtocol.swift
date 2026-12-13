@@ -82,8 +82,9 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
 
     public static let currentProtocolVersion = 1
 
-    /// False for a daemon that speaks another version, so the agent needs a restart.
-    public var isProtocolCurrent: Bool { protocolVersion == Self.currentProtocolVersion }
+    /// True when the daemon speaks a newer version, so the agent is the stale half.
+    /// A daemon with no version is older and counts as compatible.
+    public var isDaemonNewerThanAgent: Bool { (protocolVersion ?? 0) > Self.currentProtocolVersion }
 
     public init(
         shield: Bool,

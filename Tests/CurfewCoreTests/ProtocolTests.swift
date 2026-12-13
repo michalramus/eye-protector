@@ -100,15 +100,24 @@ func statusCarriesProtocolVersion() throws {
     let data = try CurfewCoding.encoder.encode(status)
     let decoded = try CurfewCoding.decoder.decode(CurfewStatus.self, from: data)
     #expect(decoded.protocolVersion == CurfewStatus.currentProtocolVersion)
-    #expect(decoded.isProtocolCurrent)
+    #expect(!decoded.isDaemonNewerThanAgent)
 }
 
-@Test("A status from a daemon without a version is not current")
-func statusWithoutVersionIsNotCurrent() throws {
+@Test("A status from a daemon without a version counts as compatible")
+func statusWithoutVersionIsCompatible() throws {
     var status = CurfewStatus.unreachable(now: Date(timeIntervalSince1970: 1_800_000_000))
     status.protocolVersion = nil
     let data = try CurfewCoding.encoder.encode(status)
     let decoded = try CurfewCoding.decoder.decode(CurfewStatus.self, from: data)
     #expect(decoded.protocolVersion == nil)
-    #expect(!decoded.isProtocolCurrent)
+    #expect(!decoded.isDaemonNewerThanAgent)
+}
+
+@Test("A newer daemon version is a mismatch and an older one is not")
+func newerDaemonVersionIsMismatch() {
+    var status = CurfewStatus.unreachable(now: Date(timeIntervalSince1970: 1_800_000_000))
+    status.protocolVersion = CurfewStatus.currentProtocolVersion + 1
+    #expect(status.isDaemonNewerThanAgent)
+    status.protocolVersion = CurfewStatus.currentProtocolVersion - 1
+    #expect(!status.isDaemonNewerThanAgent)
 }
