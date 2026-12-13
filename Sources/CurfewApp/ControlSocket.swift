@@ -5,6 +5,8 @@ import Foundation
 enum SocketError: Error, CustomStringConvertible {
     case failed(String, errno: Int32)
     case pathTooLong(String)
+    /// The connection ended or timed out before a whole line arrived.
+    case noResponse
     case malformedResponse
 
     var description: String {
@@ -13,6 +15,8 @@ enum SocketError: Error, CustomStringConvertible {
             "\(what) failed: \(String(cString: strerror(code))) (\(code))"
         case .pathTooLong(let path):
             "socket path is too long for sockaddr_un: \(path)"
+        case .noResponse:
+            "the daemon sent no response"
         case .malformedResponse:
             "the daemon sent something that is not a response"
         }
@@ -49,12 +53,13 @@ private func withAddress<T>(
 }
 
 /// Reads one newline-terminated message, refusing to grow without bound.
-private func readLine(from descriptor: Int32) -> Data? {
+/// With `isNewlineRequired`, a line cut short by a closed or timed-out connection is nil.
+private func readLine(from descriptor: Int32, isNewlineRequired: Bool = false) -> Data? {
     var message = Data()
     var byte: UInt8 = 0
     while message.count < CurfewCoding.maximumMessageBytes {
         let got = read(descriptor, &byte, 1)
-        if got <= 0 { return message.isEmpty ? nil : message }
+        if got <= 0 { return message.isEmpty || isNewlineRequired ? nil : message }
         if byte == UInt8(ascii: "\n") { return message }
         message.append(byte)
     }
@@ -171,10 +176,10 @@ struct ControlSocketClient: Sendable {
 
         write(try CurfewCoding.encoder.encode(request), to: descriptor)
 
-        guard
-            let line = readLine(from: descriptor),
-            let response = try? CurfewCoding.decoder.decode(CurfewResponse.self, from: line)
-        else { throw SocketError.malformedResponse }
+        guard let line = readLine(from: descriptor, isNewlineRequired: true) else { throw SocketError.noResponse }
+        guard let response = try? CurfewCoding.decoder.decode(CurfewResponse.self, from: line) else {
+            throw SocketError.malformedResponse
+        }
         return response
     }
 }
