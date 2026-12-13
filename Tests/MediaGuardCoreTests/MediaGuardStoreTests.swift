@@ -75,3 +75,13 @@ func actionsRunAfterWrite() throws {
     })
     #expect(hadRecordAtMute)
 }
+
+@Test("An unreadable record still gives the sound back")
+func unreadableRecordUnmutes() throws {
+    let storePath = makeStorePath()
+    let store = MediaGuardStore(path: storePath)
+    _ = try store.update { $0.hold("curfew", pid: 10, output: playing) }
+    try Data("not json".utf8).write(to: URL(fileURLWithPath: storePath))
+    #expect(try store.update { $0.release("eye-protector") } == [.unmute])
+    #expect(!store.hasRecord)
+}

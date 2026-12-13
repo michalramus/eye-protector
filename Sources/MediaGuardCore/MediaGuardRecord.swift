@@ -37,6 +37,10 @@ public struct MediaGuardRecord: Codable, Equatable, Sendable {
 
     public init() {}
 
+    init(restore: MediaGuardAction?) {
+        self.restore = restore
+    }
+
     /// Registers a holder and returns what silences the machine.
     public mutating func hold(_ holder: String, pid: Int32, output: OutputReading) -> [MediaGuardAction] {
         holders[holder] = pid

@@ -74,9 +74,14 @@ public struct MediaGuardStore: Sendable {
         }
     }
 
-    /// The saved record, or an empty one when the file is missing or unreadable.
+    /// The saved record; empty when there is none, and owing an unmute when it cannot be read.
     private func readRecord(at fileURL: URL) -> MediaGuardRecord {
-        guard let data = try? Data(contentsOf: fileURL) else { return MediaGuardRecord() }
-        return (try? JSONDecoder().decode(MediaGuardRecord.self, from: data)) ?? MediaGuardRecord()
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return MediaGuardRecord() }
+        do {
+            return try JSONDecoder().decode(MediaGuardRecord.self, from: Data(contentsOf: fileURL))
+        } catch {
+            NSLog("media guard: unreadable record, will unmute once nobody holds it: %@", String(describing: error))
+            return MediaGuardRecord(restore: .unmute)
+        }
     }
 }
