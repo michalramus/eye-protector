@@ -8,6 +8,11 @@ public struct MediaGuardStore: Sendable {
         self.path = path
     }
 
+    /// True while a record is saved on disk.
+    public var hasRecord: Bool {
+        FileManager.default.fileExists(atPath: path)
+    }
+
     /// Reads, changes and writes the record while holding a lock on it.
     /// Blocks while another process holds the lock.
     public func update<Result>(_ change: (inout MediaGuardRecord) -> Result) throws -> Result {
@@ -22,7 +27,11 @@ public struct MediaGuardStore: Sendable {
 
         var record = readRecord(at: fileURL)
         let result = change(&record)
-        try JSONEncoder().encode(record).write(to: fileURL, options: .atomic)
+        if record == MediaGuardRecord() {
+            try? FileManager.default.removeItem(at: fileURL)
+        } else {
+            try JSONEncoder().encode(record).write(to: fileURL, options: .atomic)
+        }
         return result
     }
 

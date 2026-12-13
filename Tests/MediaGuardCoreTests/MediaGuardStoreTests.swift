@@ -17,3 +17,12 @@ func holdSurvivesRelaunch() throws {
     let restoreActions = try MediaGuardStore(path: storePath).update { $0.release("curfew") }
     #expect(restoreActions == [.unmute])
 }
+
+@Test("The file is removed once nothing is held or owed")
+func emptyRecordRemovesFile() throws {
+    let store = MediaGuardStore(path: makeStorePath())
+    _ = try store.update { $0.hold("curfew", pid: 10, output: playing) }
+    #expect(store.hasRecord)
+    _ = try store.update { $0.release("curfew") }
+    #expect(!store.hasRecord)
+}
