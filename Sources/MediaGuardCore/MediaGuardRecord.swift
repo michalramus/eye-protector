@@ -21,6 +21,11 @@ public enum MediaGuardAction: Codable, Equatable, Sendable {
     case mute
     case unmute
     case setVolume(Float)
+
+    /// True for actions that make the output quieter.
+    public var isSilencing: Bool {
+        self == .mute || self == .setVolume(0)
+    }
 }
 
 /// Shared record of which apps hold the shield and what to restore after the last one.

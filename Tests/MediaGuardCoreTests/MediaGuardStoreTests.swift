@@ -55,3 +55,23 @@ func unchangedRecordNotRewritten() throws {
     _ = try store.update { $0.recheck("curfew", pid: 10, output: muted, isPauseDue: false) }
     #expect(writeLog.writeCount == 1)
 }
+
+@Test("A failed write pauses but does not mute")
+func failedWriteDoesNotMute() {
+    let store = MediaGuardStore(path: makeStorePath(), writeData: WriteLog(isFailing: true).write)
+    var executedActions: [MediaGuardAction] = []
+    #expect(throws: (any Error).self) {
+        try store.perform({ $0.hold("curfew", pid: 10, output: playing) }, execute: { executedActions.append($0) })
+    }
+    #expect(executedActions == [.pause])
+}
+
+@Test("Actions run after the record is written")
+func actionsRunAfterWrite() throws {
+    let store = MediaGuardStore(path: makeStorePath())
+    var hadRecordAtMute = false
+    try store.perform({ $0.hold("curfew", pid: 10, output: playing) }, execute: { action in
+        if action == .mute { hadRecordAtMute = store.hasRecord }
+    })
+    #expect(hadRecordAtMute)
+}
