@@ -3,9 +3,14 @@ import Foundation
 /// The media guard record on disk, shared by every app of the same user.
 public struct MediaGuardStore: Sendable {
     public let path: String
+    private let writeData: @Sendable (Data, URL) throws -> Void
 
-    public init(path: String) {
+    public init(
+        path: String,
+        writeData: @escaping @Sendable (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }
+    ) {
         self.path = path
+        self.writeData = writeData
     }
 
     /// True while a record is saved on disk.
@@ -25,12 +30,16 @@ public struct MediaGuardStore: Sendable {
         defer { close(lockDescriptor) }
         flock(lockDescriptor, LOCK_EX)
 
-        var record = readRecord(at: fileURL)
+        let savedRecord = readRecord(at: fileURL)
+        var record = savedRecord
         let result = change(&record)
+        if record == savedRecord {
+            return result
+        }
         if record == MediaGuardRecord() {
             try? FileManager.default.removeItem(at: fileURL)
         } else {
-            try JSONEncoder().encode(record).write(to: fileURL, options: .atomic)
+            try writeData(JSONEncoder().encode(record), fileURL)
         }
         return result
     }
