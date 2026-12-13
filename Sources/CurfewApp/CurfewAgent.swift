@@ -13,6 +13,7 @@ import ShieldUI
 final class CurfewAgent: NSObject, NSApplicationDelegate {
     private let client: any CurfewControl
     private let shield = ShieldController()
+    private let mediaGuard = MediaGuard(holder: "curfew")
     private var ticker: Timer?
     private var requestInFlight = false
     /// False for the standalone app, which nothing would start again.
@@ -64,6 +65,10 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        mediaGuard.releaseNow()
     }
 
     /// Every fifth tick checks the binary on disk; the exit waits for the shield to be down.
@@ -153,6 +158,7 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
 
     private func apply(_ status: CurfewStatus) {
         isShieldUp = status.shield
+        mediaGuard.setShieldUp(status.shield)
         guard status.shield else {
             clearShownChallenge()
             shield.dismiss()
