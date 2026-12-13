@@ -15,6 +15,7 @@ final class CycleController {
     private let store: SettingsStore
     private let hud = WarningHUD()
     private let nets: SafetyNets
+    private let mediaGuard = MediaGuard(holder: "eye-protector")
 
     private nonisolated static let logger = Logger(subsystem: "eye-protector", category: "anki")
     private static let ankiClient = AnkiConnectClient(transport: URLSessionAnkiTransport())
@@ -104,8 +105,23 @@ final class CycleController {
             apply(effect)
         }
         refreshOverlayPhase()
+        updateMediaGuard()
         updateDeadMansSwitch()
         onChange()
+    }
+
+    /// Releases the media guard before the app quits.
+    func releaseMediaGuard() {
+        mediaGuard.releaseNow()
+    }
+
+    /// Pauses and mutes during a Break only; Idle keeps its sound.
+    private func updateMediaGuard() {
+        guard case .break = engine.state else {
+            mediaGuard.setShieldUp(false)
+            return
+        }
+        mediaGuard.setShieldUp(true)
     }
 
     private func apply(_ effect: CycleEffect) {
@@ -202,6 +218,7 @@ final class CycleController {
         overlay.present()
         lockout.engage()
         refreshOverlayPhase()
+        updateMediaGuard()
         onChange()
     }
 
