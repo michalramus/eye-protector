@@ -77,6 +77,14 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
     /// journal is off.
     public var journalDirectory: String?
 
+    /// Bumped when the wire format changes. Absent from an older daemon.
+    public var protocolVersion: Int?
+
+    public static let currentProtocolVersion = 1
+
+    /// False for a daemon that speaks another version, so the agent needs a restart.
+    public var isProtocolCurrent: Bool { protocolVersion == Self.currentProtocolVersion }
+
     public init(
         shield: Bool,
         cause: ShieldCause? = nil,
@@ -92,7 +100,8 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         grace: TimeInterval,
         unlockCount: Int,
         now: Date,
-        journalDirectory: String? = nil
+        journalDirectory: String? = nil,
+        protocolVersion: Int? = CurfewStatus.currentProtocolVersion
     ) {
         self.shield = shield
         self.cause = cause
@@ -109,6 +118,7 @@ public struct CurfewStatus: Codable, Equatable, Sendable {
         self.unlockCount = unlockCount
         self.now = now
         self.journalDirectory = journalDirectory
+        self.protocolVersion = protocolVersion
     }
 
     /// What the agent shows when the daemon cannot be reached at all.

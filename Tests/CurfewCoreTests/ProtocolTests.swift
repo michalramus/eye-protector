@@ -93,3 +93,22 @@ func statusLockdownRoundTrips() throws {
     let olderData = try CurfewCoding.encoder.encode(CurfewStatus.unreachable(now: status.now))
     #expect(try CurfewCoding.decoder.decode(CurfewStatus.self, from: olderData).lockdownUntil == nil)
 }
+
+@Test("A status carries the current protocol version through the wire")
+func statusCarriesProtocolVersion() throws {
+    let status = CurfewStatus(shield: false, period: .night, grace: 0, unlockCount: 0, now: Date(timeIntervalSince1970: 1_800_000_000))
+    let data = try CurfewCoding.encoder.encode(status)
+    let decoded = try CurfewCoding.decoder.decode(CurfewStatus.self, from: data)
+    #expect(decoded.protocolVersion == CurfewStatus.currentProtocolVersion)
+    #expect(decoded.isProtocolCurrent)
+}
+
+@Test("A status from a daemon without a version is not current")
+func statusWithoutVersionIsNotCurrent() throws {
+    var status = CurfewStatus.unreachable(now: Date(timeIntervalSince1970: 1_800_000_000))
+    status.protocolVersion = nil
+    let data = try CurfewCoding.encoder.encode(status)
+    let decoded = try CurfewCoding.decoder.decode(CurfewStatus.self, from: data)
+    #expect(decoded.protocolVersion == nil)
+    #expect(!decoded.isProtocolCurrent)
+}
