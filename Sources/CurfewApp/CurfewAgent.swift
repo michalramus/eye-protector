@@ -15,21 +15,29 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
     private let shield = ShieldController()
     private var ticker: Timer?
     private var requestInFlight = false
+    /// Nil for the standalone app, which nothing would start again.
+    private let binaryWatcher: BinaryWatcher?
+    private var mismatchCounter = DaemonMismatchCounter()
+    private var tickCount = 0
     /// The challenge currently on screen, so that a poll every second does
     /// not throw away what is being typed.
     private var shownChallenge: String?
 
-    init(control: any CurfewControl) {
+    init(control: any CurfewControl, isRestartedByLaunchd: Bool = false) {
         client = control
+        binaryWatcher = isRestartedByLaunchd ? BinaryWatcher() : nil
     }
 
     convenience init(paths: Paths = .current) {
-        self.init(control: ControlSocketClient(path: paths.socket))
+        self.init(control: ControlSocketClient(path: paths.socket), isRestartedByLaunchd: paths.supervisesAgent)
     }
 
-    static func run(control: any CurfewControl = ControlSocketClient(path: Paths.current.socket)) -> Never {
+    static func run(
+        control: any CurfewControl = ControlSocketClient(path: Paths.current.socket),
+        isRestartedByLaunchd: Bool = Paths.current.supervisesAgent
+    ) -> Never {
         let app = NSApplication.shared
-        let agent = CurfewAgent(control: control)
+        let agent = CurfewAgent(control: control, isRestartedByLaunchd: isRestartedByLaunchd)
         app.delegate = agent
         // NSApplication does not retain its delegate.
         objc_setAssociatedObject(app, "curfew.agent", agent, .OBJC_ASSOCIATION_RETAIN)
@@ -46,12 +54,25 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated {
                 MainThreadWatchdog.shared.beat()
                 self?.poll()
+                self?.restartIfBinaryChanged()
             }
         }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+
+    /// Every fifth tick checks the binary on disk and exits so launchd starts the new one.
+    private func restartIfBinaryChanged() {
+        tickCount += 1
+        guard tickCount % 5 == 0, binaryWatcher?.hasBinaryChanged() == true else { return }
+        exitForRestart("binary changed, restarting")
+    }
+
+    private func exitForRestart(_ reason: String) {
+        NSLog("curfew agent: %@", reason)
+        exit(EXIT_SUCCESS)
     }
 
     // MARK: - Talking to the daemon
@@ -63,20 +84,35 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
 
         DispatchQueue.global(qos: .utility).async {
             let status: CurfewStatus
-            if case .status(let fresh)? = try? client.send(.status) {
-                status = fresh
-            } else {
+            var isMismatch = false
+            do {
+                if case .status(let fresh) = try client.send(.status) {
+                    status = fresh
+                    isMismatch = !fresh.isProtocolCurrent
+                } else {
+                    status = .unreachable(now: Date())
+                }
+            } catch {
                 // Fail closed. A daemon that cannot be reached is a curfew
                 // that cannot be lifted, never one that has been lifted.
                 status = .unreachable(now: Date())
+                // An answer this agent cannot read means the daemon is newer.
+                if case SocketError.malformedResponse = error { isMismatch = true }
             }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.requestInFlight = false
                     self.apply(status)
+                    self.exitIfDaemonMismatched(isMismatch)
                 }
             }
         }
+    }
+
+    /// Exits after a few polls the agent cannot understand, so launchd starts the current binary.
+    private func exitIfDaemonMismatched(_ isMismatch: Bool) {
+        guard binaryWatcher != nil, mismatchCounter.observe(isMismatch: isMismatch) else { return }
+        exitForRestart("daemon protocol mismatch, restarting")
     }
 
     private func submit(_ text: String) {
