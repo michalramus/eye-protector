@@ -71,9 +71,12 @@ private final class MediaGuardWorker: @unchecked Sendable {
     func recheck() {
         guard isHolding || store.hasRecord else { return }
         let holding = isHolding
+        let holder = self.holder
+        let pid = getpid()
         perform { record in
             let restoreActions = record.dropHolders(isAlive: Self.isProcessAlive)
-            return holding ? restoreActions + record.recheck(output: OutputDevice.read()) : restoreActions
+            guard holding else { return restoreActions }
+            return restoreActions + record.recheck(holder, pid: pid, output: OutputDevice.read(), isPauseDue: true)
         }
     }
 

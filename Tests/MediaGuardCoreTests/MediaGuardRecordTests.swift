@@ -3,6 +3,7 @@ import Testing
 @testable import MediaGuardCore
 
 private let playing = OutputReading(isMuted: false, volume: 0.5)
+private let muted = OutputReading(isMuted: true, volume: 0.5)
 
 @Test("Shield up pauses and mutes")
 func holdPausesAndMutes() {
@@ -37,20 +38,30 @@ func twoHoldersUnmuteAfterBoth() {
 func recheckMutesAgain() {
     var record = MediaGuardRecord()
     _ = record.hold("curfew", pid: 10, output: playing)
-    #expect(record.recheck(output: playing) == [.pause, .mute])
+    #expect(record.recheck("curfew", pid: 10, output: playing, isPauseDue: false) == [.pause, .mute])
 }
 
-@Test("Re-check with no holder does nothing")
-func recheckWithoutHolder() {
+@Test("Re-check of silent output pauses only when a pause is due")
+func recheckPausesWhenDue() {
     var record = MediaGuardRecord()
-    #expect(record.recheck(output: playing) == [])
+    _ = record.hold("curfew", pid: 10, output: playing)
+    #expect(record.recheck("curfew", pid: 10, output: muted, isPauseDue: false) == [])
+    #expect(record.recheck("curfew", pid: 10, output: muted, isPauseDue: true) == [.pause])
+}
+
+@Test("Re-check registers a holder missing from the record")
+func recheckRegistersHolder() {
+    var record = MediaGuardRecord()
+    _ = record.recheck("curfew", pid: 10, output: muted, isPauseDue: false)
+    #expect(record.holders == ["curfew": 10])
 }
 
 @Test("Output without mute drops volume to zero and restores it")
 func volumeFallback() {
     var record = MediaGuardRecord()
     #expect(record.hold("curfew", pid: 10, output: OutputReading(isMuted: nil, volume: 0.4)) == [.pause, .setVolume(0)])
-    #expect(record.recheck(output: OutputReading(isMuted: nil, volume: 0.7)) == [.pause, .setVolume(0)])
+    let louder = OutputReading(isMuted: nil, volume: 0.7)
+    #expect(record.recheck("curfew", pid: 10, output: louder, isPauseDue: false) == [.pause, .setVolume(0)])
     #expect(record.release("curfew") == [.setVolume(0.4)])
 }
 

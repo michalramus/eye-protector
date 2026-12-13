@@ -35,28 +35,32 @@ public struct MediaGuardRecord: Codable, Equatable, Sendable {
     /// Registers a holder and returns what silences the machine.
     public mutating func hold(_ holder: String, pid: Int32, output: OutputReading) -> [MediaGuardAction] {
         holders[holder] = pid
-        return silence(output)
+        return [.pause] + silence(output)
     }
 
-    /// Returns what silences the machine again while anyone holds the shield.
-    public mutating func recheck(output: OutputReading) -> [MediaGuardAction] {
-        guard !holders.isEmpty else { return [] }
-        return silence(output)
+    /// Re-registers a holder and returns what silences the machine again.
+    /// Pauses only when the output had to be silenced again or a pause is due.
+    public mutating func recheck(
+        _ holder: String, pid: Int32, output: OutputReading, isPauseDue: Bool
+    ) -> [MediaGuardAction] {
+        holders[holder] = pid
+        let silenceActions = silence(output)
+        return silenceActions.isEmpty && !isPauseDue ? [] : [.pause] + silenceActions
     }
 
-    /// Pauses, and mutes output that is still audible, remembering how to undo the first mute.
+    /// Mutes output that is still audible, remembering how to undo the first mute.
     private mutating func silence(_ output: OutputReading) -> [MediaGuardAction] {
-        if output.isMuted == true { return [.pause] }
+        if output.isMuted == true { return [] }
         if output.isMuted == false, output.canSetMute {
             restore = restore ?? .unmute
-            return [.pause, .mute]
+            return [.mute]
         }
         // A device whose mute cannot be set is silenced by its volume instead.
         if let volume = output.volume, volume > 0 {
             restore = restore ?? .setVolume(volume)
-            return [.pause, .setVolume(0)]
+            return [.setVolume(0)]
         }
-        return [.pause]
+        return []
     }
 
     /// Drops holders whose process is gone and returns what restores the output if none is left.
