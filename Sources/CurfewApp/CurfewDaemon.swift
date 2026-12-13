@@ -54,7 +54,8 @@ final class CurfewDaemon: Sendable {
         frozenConfigStore = FrozenConfigStore(path: paths.frozenConfig)
         log = EventLog(path: paths.events)
         supervisor = AgentSupervisor(paths: paths)
-        binaryWatcher = paths.supervisesAgent ? BinaryWatcher() : nil
+        let eventLog = log
+        binaryWatcher = paths.supervisesAgent ? BinaryWatcher(logMessage: { eventLog.record($0) }) : nil
 
         let now = Date()
         let diskAcceptance = configStore.loadAccepted(keeping: .default, now: now)

@@ -15,8 +15,10 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
     private let shield = ShieldController()
     private var ticker: Timer?
     private var requestInFlight = false
-    /// Nil for the standalone app, which nothing would start again.
+    /// False for the standalone app, which nothing would start again.
+    private let isRestartedByLaunchd: Bool
     private let binaryWatcher: BinaryWatcher?
+    private var isShieldUp = false
     private var mismatchCounter = DaemonMismatchCounter()
     private var tickCount = 0
     /// The challenge currently on screen, so that a poll every second does
@@ -25,7 +27,8 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
 
     init(control: any CurfewControl, isRestartedByLaunchd: Bool = false) {
         client = control
-        binaryWatcher = isRestartedByLaunchd ? BinaryWatcher() : nil
+        self.isRestartedByLaunchd = isRestartedByLaunchd
+        binaryWatcher = isRestartedByLaunchd ? BinaryWatcher(logMessage: { NSLog("curfew agent: %@", $0) }) : nil
     }
 
     convenience init(paths: Paths = .current) {
@@ -63,11 +66,13 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
         false
     }
 
-    /// Every fifth tick checks the binary on disk and exits so launchd starts the new one.
+    /// Every fifth tick checks the binary on disk; the exit waits for the shield to be down.
     private func restartIfBinaryChanged() {
         tickCount += 1
-        guard tickCount % 5 == 0, binaryWatcher?.hasBinaryChanged() == true else { return }
-        exitForRestart("binary changed, restarting")
+        guard isRestartedByLaunchd, tickCount % 5 == 0, let binaryWatcher else { return }
+        let shouldRestart = AgentRestartPolicy.shouldRestart(
+            isBinaryChanged: binaryWatcher.hasBinaryChanged(), isProtocolMismatched: false, isShieldUp: isShieldUp)
+        if shouldRestart { exitForRestart("binary changed, restarting") }
     }
 
     private func exitForRestart(_ reason: String) {
@@ -111,8 +116,10 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
 
     /// Exits after a few polls the agent cannot understand, so launchd starts the current binary.
     private func exitIfDaemonMismatched(_ isMismatch: Bool) {
-        guard binaryWatcher != nil, mismatchCounter.observe(isMismatch: isMismatch) else { return }
-        exitForRestart("daemon protocol mismatch, restarting")
+        guard isRestartedByLaunchd, mismatchCounter.observe(isMismatch: isMismatch) else { return }
+        let shouldRestart = AgentRestartPolicy.shouldRestart(
+            isBinaryChanged: false, isProtocolMismatched: true, isShieldUp: isShieldUp)
+        if shouldRestart { exitForRestart("daemon protocol mismatch, restarting") }
     }
 
     private func submit(_ text: String) {
@@ -145,6 +152,7 @@ final class CurfewAgent: NSObject, NSApplicationDelegate {
     // MARK: - Showing it
 
     private func apply(_ status: CurfewStatus) {
+        isShieldUp = status.shield
         guard status.shield else {
             clearShownChallenge()
             shield.dismiss()
