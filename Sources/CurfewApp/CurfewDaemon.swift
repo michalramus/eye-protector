@@ -43,6 +43,8 @@ final class CurfewDaemon: Sendable {
     private let frozenConfigStore: FrozenConfigStore
     private let log: EventLog
     private let supervisor: AgentSupervisor
+    /// Only the launchd-run daemon restarts itself; a hand-run one has nothing to bring it back.
+    private let binaryWatcher: BinaryWatcher?
     private let box: Mutex<Box>
 
     init(paths: Paths = .current) {
@@ -52,6 +54,7 @@ final class CurfewDaemon: Sendable {
         frozenConfigStore = FrozenConfigStore(path: paths.frozenConfig)
         log = EventLog(path: paths.events)
         supervisor = AgentSupervisor(paths: paths)
+        binaryWatcher = paths.supervisesAgent ? BinaryWatcher() : nil
 
         let now = Date()
         let diskAcceptance = configStore.loadAccepted(keeping: .default, now: now)
@@ -115,6 +118,7 @@ final class CurfewDaemon: Sendable {
                 tick(now: Date())
                 if counter % Self.superviseEvery == 0 {
                     supervisor.ensureAgentIsLoaded()
+                    restartIfBinaryChanged()
                 }
                 counter &+= 1
                 Thread.sleep(forTimeInterval: 1)
@@ -122,6 +126,25 @@ final class CurfewDaemon: Sendable {
         }
         thread.name = "curfew.tick"
         thread.start()
+    }
+
+    /// Saves the state and exits so launchd starts the new binary.
+    /// A running unlock delay or cooldown is not saved and starts over.
+    private func restartIfBinaryChanged() {
+        guard binaryWatcher?.hasBinaryChanged() == true else { return }
+        log.record("binary changed, restarting")
+        saveStateBeforeRestart()
+        exit(EXIT_SUCCESS)
+    }
+
+    private func saveStateBeforeRestart() {
+        box.withLock { box in
+            do {
+                try stateStore.save(box.state)
+            } catch {
+                log.record("state write failed: \(error)")
+            }
+        }
     }
 
     private func prepareDirectories() {
