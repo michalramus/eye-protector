@@ -80,16 +80,15 @@ private final class MediaGuardWorker: @unchecked Sendable {
         }
     }
 
-    /// Runs the actions inside the lock, so the other app never reads a half-done change.
-    private func perform(_ change: @escaping (inout MediaGuardRecord) -> [MediaGuardAction]) {
+    /// Saves the change, then runs its actions, inside the lock; false when saving failed.
+    @discardableResult
+    private func perform(_ change: (inout MediaGuardRecord) -> [MediaGuardAction]) -> Bool {
         do {
-            try store.update { record in
-                for action in change(&record) {
-                    Self.execute(action)
-                }
-            }
+            try store.perform(change, execute: Self.execute)
+            return true
         } catch {
             NSLog("media guard: %@", String(describing: error))
+            return false
         }
     }
 
