@@ -23,8 +23,9 @@ public struct PlaybackPauser: Sendable {
     private enum Stage: Sendable {
         case idle
         case waiting(keyAllowedAt: Date)
-        case verifying(verifyAt: Date, playingAtKey: Set<PlayingProcess>, keyCount: Int)
-        case awaitingRetry(retryAt: Date)
+        case verifying(verifyAt: Date, playingAtKey: Set<PlayingProcess>)
+        /// Output kept running after the key; a browser may do that for a while after pausing.
+        case watching
         case gaveUp
     }
 
@@ -32,9 +33,6 @@ public struct PlaybackPauser: Sendable {
     private let mediaRemoteGrace: TimeInterval
     /// How long after a key the output is checked again.
     private let verifyDelay: TimeInterval
-    /// How long after a failed check the key is tried once more.
-    private let retryDelay: TimeInterval
-    private let maxKeyCount = 2
     /// The shield apps and system processes that may make sound without being media; see the README.
     public static let ignoredBundleIDs: Set<String> = [
         "com.michalramus.eyeprotector",
@@ -52,12 +50,11 @@ public struct PlaybackPauser: Sendable {
 
     public init(
         ownPID: Int32? = nil,
-        mediaRemoteGrace: TimeInterval = 1, verifyDelay: TimeInterval = 1.5, retryDelay: TimeInterval = 3
+        mediaRemoteGrace: TimeInterval = 1, verifyDelay: TimeInterval = 1.5
     ) {
         self.ownPID = ownPID
         self.mediaRemoteGrace = mediaRemoteGrace
         self.verifyDelay = verifyDelay
-        self.retryDelay = retryDelay
     }
 
     public mutating func begin(at now: Date) {
@@ -75,16 +72,12 @@ public struct PlaybackPauser: Sendable {
         guard canPostKeys else { return .none }
         let playing = reportedProcesses.filter { $0.pid != ownPID && !Self.ignoredBundleIDs.contains($0.bundleID) }
         switch stage {
-        case .idle, .gaveUp:
+        case .idle, .gaveUp, .watching:
             return .none
         case .waiting(let keyAllowedAt):
             guard now >= keyAllowedAt, !playing.isEmpty else { return .none }
-            return sendKey(playing: playing, at: now, keyCount: 1)
-        case .awaitingRetry(let retryAt):
-            guard now >= retryAt else { return .none }
-            guard !playing.isEmpty else { return waitForNewPlayback(at: now) }
-            return sendKey(playing: playing, at: now, keyCount: maxKeyCount)
-        case .verifying(let verifyAt, let playingAtKey, let keyCount):
+            return sendKey(playing: playing, at: now)
+        case .verifying(let verifyAt, let playingAtKey):
             guard now >= verifyAt else { return .none }
             // The key started something that was quiet, so press it again to stop that.
             guard playing.isSubset(of: playingAtKey) else {
@@ -92,12 +85,8 @@ public struct PlaybackPauser: Sendable {
                 return .sendMediaKey
             }
             guard !playing.isEmpty else { return waitForNewPlayback(at: now) }
-            if keyCount < maxKeyCount {
-                stage = .awaitingRetry(retryAt: now.addingTimeInterval(retryDelay))
-                return .none
-            }
-            stage = .gaveUp
-            return .giveUp
+            stage = .watching
+            return .none
         }
     }
 
@@ -108,8 +97,8 @@ public struct PlaybackPauser: Sendable {
     }
 
     /// Presses the key and waits to see what it did.
-    private mutating func sendKey(playing: Set<PlayingProcess>, at now: Date, keyCount: Int) -> PlaybackPauserAction {
-        stage = .verifying(verifyAt: now.addingTimeInterval(verifyDelay), playingAtKey: playing, keyCount: keyCount)
+    private mutating func sendKey(playing: Set<PlayingProcess>, at now: Date) -> PlaybackPauserAction {
+        stage = .verifying(verifyAt: now.addingTimeInterval(verifyDelay), playingAtKey: playing)
         return .sendMediaKey
     }
 }

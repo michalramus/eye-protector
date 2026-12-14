@@ -62,14 +62,14 @@ func restartedPlaybackPausedAgain() {
     #expect(actions == [.sendMediaKey, .none, .none, .sendMediaKey])
 }
 
-@Test("Still playing after the key: one retry on a later check, then give up")
-func stillPlayingRetriesOnceThenGivesUp() {
+@Test("Output still running after the key gets no second key")
+func stillPlayingGetsNoSecondKey() {
     var pauser = PlaybackPauser()
     pauser.begin(at: episodeStart)
     let actions = [1, 2.5, 4, 5.5, 7, 10, 13].map {
         pauser.check(playing: [browser], at: episodeStart.addingTimeInterval($0), canPostKeys: true)
     }
-    #expect(actions == [.sendMediaKey, .none, .none, .sendMediaKey, .giveUp, .none, .none])
+    #expect(actions == [.sendMediaKey, .none, .none, .none, .none, .none, .none])
 }
 
 @Test("Sound from our own process does not count as playing")
