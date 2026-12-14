@@ -107,16 +107,9 @@ public struct PlaybackPauser: Sendable {
                 stage = .gaveUp
                 return .sendMediaKey
             }
-            guard !playing.isEmpty else { return waitForNewPlayback(at: now) }
-            stage = .watching(quietSince: nil, isRestartArmed: false, playingCheckCount: 0)
+            stage = .watching(quietSince: playing.isEmpty ? now : nil, isRestartArmed: false, playingCheckCount: 0)
             return .none
         }
-    }
-
-    /// The pause worked; playback started again later in the episode gets the key again.
-    private mutating func waitForNewPlayback(at now: Date) -> PlaybackPauserAction {
-        stage = .waiting(keyAllowedAt: now.addingTimeInterval(mediaRemoteGrace))
-        return .none
     }
 
     /// Presses the key and waits to see what it did.

@@ -51,15 +51,16 @@ func stoppedAfterKeyIsDone() {
     }
 }
 
-@Test("Playback started again after a pause that worked is paused again")
+@Test("After a pause that worked, only a steady restart after a quiet gap gets the key")
 func restartedPlaybackPausedAgain() {
     var pauser = PlaybackPauser()
     pauser.begin(at: episodeStart)
-    let actions = [(1, true), (2.5, false), (3, true), (4.5, true)].map { second, isBrowserPlaying in
+    let timeline = [(1, true), (2.5, false), (3, true), (4.5, true), (5, false), (8, false), (11, true), (14, true)]
+    let actions = timeline.map { second, isBrowserPlaying in
         pauser.check(
             playing: isBrowserPlaying ? [browser] : [], at: episodeStart.addingTimeInterval(second), canPostKeys: true)
     }
-    #expect(actions == [.sendMediaKey, .none, .none, .sendMediaKey])
+    #expect(actions == [.sendMediaKey, .none, .none, .none, .none, .none, .none, .sendMediaKey])
 }
 
 @Test("Output still running after the key gets no second key")
