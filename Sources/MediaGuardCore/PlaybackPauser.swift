@@ -25,7 +25,7 @@ public struct PlaybackPauser: Sendable {
         case waiting(keyAllowedAt: Date)
         case verifying(verifyAt: Date, playingAtKey: Set<PlayingProcess>, keyCount: Int)
         case awaitingRetry(retryAt: Date)
-        case finished
+        case gaveUp
     }
 
     /// How long the MediaRemote pause gets before the key is tried.
@@ -75,7 +75,7 @@ public struct PlaybackPauser: Sendable {
         guard canPostKeys else { return .none }
         let playing = reportedProcesses.filter { $0.pid != ownPID && !Self.ignoredBundleIDs.contains($0.bundleID) }
         switch stage {
-        case .idle, .finished:
+        case .idle, .gaveUp:
             return .none
         case .waiting(let keyAllowedAt):
             guard now >= keyAllowedAt, !playing.isEmpty else { return .none }
@@ -88,7 +88,7 @@ public struct PlaybackPauser: Sendable {
             guard now >= verifyAt else { return .none }
             // The key started something that was quiet, so press it again to stop that.
             guard playing.isSubset(of: playingAtKey) else {
-                stage = .finished
+                stage = .gaveUp
                 return .sendMediaKey
             }
             guard !playing.isEmpty else { return waitForNewPlayback(at: now) }
@@ -96,7 +96,7 @@ public struct PlaybackPauser: Sendable {
                 stage = .awaitingRetry(retryAt: now.addingTimeInterval(retryDelay))
                 return .none
             }
-            stage = .finished
+            stage = .gaveUp
             return .giveUp
         }
     }
