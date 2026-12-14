@@ -34,16 +34,27 @@ public struct MediaGuardRecord: Codable, Equatable, Sendable {
     public private(set) var holders: [String: Int32] = [:]
     /// What gives the output back after the last holder; nil when it was silent before we touched it.
     public private(set) var restore: MediaGuardAction?
+    /// The one holder allowed to press the play/pause key, so two apps never toggle twice.
+    public private(set) var keySender: String?
 
     public init() {}
+
+    /// True when this holder is the one that presses the play/pause key.
+    public func canSendKeys(_ holder: String) -> Bool {
+        keySender == holder
+    }
 
     init(restore: MediaGuardAction?) {
         self.restore = restore
     }
 
     /// Registers a holder and returns what silences the machine.
-    public mutating func hold(_ holder: String, pid: Int32, output: OutputReading) -> [MediaGuardAction] {
+    /// A holder allowed to post keys becomes key sender when there is none yet.
+    public mutating func hold(
+        _ holder: String, pid: Int32, output: OutputReading, hasKeyPermission: Bool = true
+    ) -> [MediaGuardAction] {
         holders[holder] = pid
+        if hasKeyPermission { keySender = keySender ?? holder }
         return [.pause] + silence(output)
     }
 
@@ -86,6 +97,7 @@ public struct MediaGuardRecord: Codable, Equatable, Sendable {
 
     /// Hands back the restore once, when nobody holds the shield any more.
     private mutating func restoreIfUnheld() -> [MediaGuardAction] {
+        if let keySender, holders[keySender] == nil { self.keySender = nil }
         guard holders.isEmpty, let restore else { return [] }
         self.restore = nil
         return [restore]

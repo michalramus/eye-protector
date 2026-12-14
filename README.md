@@ -32,7 +32,8 @@ time.
 ## Sound during a break
 
 When a break starts, whatever is Now Playing (Spotify, a podcast, a video in
-the browser) is paused and the output device is muted. Every 3 seconds while
+the browser) is paused and the output device is muted (see below for how the
+pause is done). Every 3 seconds while
 the break lasts the mute is checked: an unmute is undone and pause is sent
 again. Pause is also re-sent every 30 seconds. When the break ends the output is unmuted only if this
 app muted it; it stays muted if it already was. Playback is not resumed. The
@@ -51,10 +52,44 @@ few seconds by whichever app is still running, and an app that crashed clears
 its own hold the next time it starts with no shield up. A record that cannot
 be read is treated as owing an unmute, given back once nobody holds the shield.
 
-Pausing uses `MRMediaRemoteSendCommand` from the private MediaRemote framework.
-It is not a public API and may stop working in a future macOS; if it cannot be
-loaded the pause is skipped and muting still works. The media play/pause key is
-not simulated, because it toggles and could start playback.
+Pausing first uses `MRMediaRemoteSendCommand` from the private MediaRemote
+framework. Since macOS 15.4 it is ignored for third-party apps (YouTube in
+Firefox keeps playing, only muted), so it is a harmless first try. Then the
+system play/pause media key is used. The key toggles, so the rules aim at never
+starting playback:
+
+- From a second after the break starts, CoreAudio is asked every 3 s which
+  processes send sound (`kAudioHardwarePropertyProcessObjectList`,
+  `kAudioProcessPropertyIsRunningOutput`; this works while muted). Only media
+  apps count (list below).
+- The first press comes only when a media app sends sound on two checks in a
+  row spanning at least 3 s, about 4 s into the break.
+- No second press while the output still runs: a browser can keep reporting
+  output for seconds after pausing, and another press would start the video
+  again. The key is pressed again only for a real restart: output quiet for at
+  least 3 s, then playing again for at least 3 s.
+- If within 10 s of any press a media app that was quiet starts playing (the
+  key woke the wrong app), the key is pressed once more to undo that and no
+  more keys are sent for this break. Apps are compared, not processes, so a
+  new Chrome or Spotify helper is not taken as a new app.
+- When Eye Protector and Curfew both hold the shield, only one presses: the
+  first holder that has the Accessibility permission when it starts holding,
+  named `keySender` in the shared record. The other only mutes. Nobody takes
+  over mid-shield: if the key sender releases or dies, the other app only
+  mutes until its next break or shield.
+
+Media apps, in `PlaybackPauser.mediaBundleIDs`: Firefox, Safari, Music, TV,
+VLC, IINA. In `PlaybackPauser.mediaBundleIDFamilies`, where the sound may come
+from a helper whose bundle id starts with the app's: Chrome, Brave, Arc, Edge,
+Spotify. Anything else (notification sounds, system sounds, the shield apps)
+is ignored. Safari plays through the shared `com.apple.WebKit.GPU` process,
+which is not on the list, so Safari may only be muted.
+
+Posting the key needs the Accessibility permission. The first time a press is
+due without it, the app asks once (the prompt may sit behind the overlay) and
+logs it; until it is allowed only the mute works. Allow "Eye Protector" in System Settings →
+Privacy & Security → Accessibility. The build is signed ad hoc, so after a
+rebuild macOS may need the entry removed and added again.
 
 ## Install
 

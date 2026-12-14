@@ -187,10 +187,28 @@ few seconds by whichever app is still running, and an app that crashed clears
 its own hold the next time it starts with no shield up. A record that cannot
 be read is treated as owing an unmute, given back once nobody holds the shield.
 
-Pausing uses `MRMediaRemoteSendCommand` from the private MediaRemote framework.
-It is not a public API and may stop working in a future macOS; if it cannot be
-loaded the pause is skipped and muting still works. The media play/pause key is
-not simulated, because it toggles and could start playback.
+Pausing first uses `MRMediaRemoteSendCommand` from the private MediaRemote
+framework. Since macOS 15.4 it is ignored for third-party apps (YouTube in
+Firefox keeps playing, only muted), so it is a harmless first try. Then the
+agent uses the system play/pause media key. The key toggles, so the rules aim
+at never starting playback. They are the same as for an Eye Protector break,
+see the README ("Sound during a break"): only media apps count (Firefox,
+Safari, Music, TV, VLC, IINA, and Chrome, Brave, Arc, Edge, Spotify with their
+helpers); the first press needs output on two checks in a row spanning at
+least 3 s; no second press while the output still runs, only after it was
+quiet for 3 s and then played again for 3 s; a media app that starts within
+10 s of a press gets one undo press (apps are compared, not helper
+processes), then no more keys until the shield comes down. When both apps hold
+the shield only the first holder that has the Accessibility permission when it
+starts holding (`keySender` in the shared record) presses; the other only
+mutes, and does not take over if the key sender releases or dies.
+
+Posting the key needs the Accessibility permission, granted to the agent (the
+process in your session); the root daemon never posts keys. The first time a
+press is due without it the agent asks once (the prompt may sit behind the
+shield) and logs it; until it is allowed only the mute works. Allow "Curfew" in System
+Settings → Privacy & Security → Accessibility. The build is signed ad hoc, so
+after a rebuild macOS may need the entry removed and added again.
 
 ## Install and uninstall
 

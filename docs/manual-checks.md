@@ -136,7 +136,8 @@ Watch with `log stream --predicate 'subsystem=="eye-protector" AND category=="an
 - [ ] Play Spotify or a YouTube video, wait for a break. Pass: playback
       pauses and the output is muted
 - [ ] During the break, unmute with the volume keys or press play in another
-      way. Pass: within about 3 seconds it is muted and paused again
+      way. Pass: within about 3 seconds it is muted; paused again within
+      about 10 seconds
 - [ ] After the break: the volume is back, nothing plays until started by hand
 - [ ] Mute before the break. Pass: still muted after it
 - [ ] Idle overlay (not a break): sound is left alone
@@ -144,6 +145,22 @@ Watch with `log stream --predicate 'subsystem=="eye-protector" AND category=="an
       Pass: sound comes back once it starts in Idle
 - [ ] Break while Curfew's shield is up, then the break ends. Pass: still
       muted until Curfew's shield comes down too
+- [ ] Eye Protector allowed in Accessibility. YouTube fullscreen in Firefox,
+      wait for a break. Pass: the video is paused within about 5 seconds
+      (not only muted); the log shows "pressing play/pause" once, and the
+      video stays paused for the whole break
+- [ ] The same with Spotify. Pass: paused within about 5 seconds, not
+      started again
+- [ ] Nothing playing, Spotify paused, wait for a break. Pass: nothing starts
+      playing; no "pressing play/pause" in the log
+- [ ] Remove Eye Protector from Accessibility, play a video, wait for a
+      break. Pass: muted, the permission prompt or log line shows once, no
+      key is pressed
+- [ ] Video playing while Curfew's shield is up, then a break starts too.
+      Pass: "pressing play/pause" appears in only one app's log, the video
+      stays paused
+- [ ] A notification sound during the break after the video paused. Pass:
+      the video stays paused
 
 ## Safety nets
 
@@ -290,6 +307,15 @@ Set it back afterwards.
       shield and the mute stay; after the shield comes down the sound is back
 - [ ] A device without a mute control (some USB or HDMI outputs). Pass: its
       volume goes to zero and comes back to where it was
+- [ ] Curfew allowed in Accessibility. YouTube fullscreen in Firefox, let the
+      shield come up. Pass: the video is paused within about 5 seconds (not
+      only muted) and stays paused while the shield is up
+- [ ] The same with Spotify. Pass: paused within about 5 seconds, not
+      started again
+- [ ] Nothing playing, Spotify paused, let the shield come up. Pass: nothing
+      starts playing
+- [ ] Remove Curfew from Accessibility, play a video, let the shield come up.
+      Pass: only muted, the prompt or log line shows once, no key is pressed
 
 ### Journal
 

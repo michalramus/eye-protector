@@ -90,3 +90,38 @@ func readOnlyUnmutedUsesVolume() {
     #expect(record.hold("curfew", pid: 10, output: output) == [.pause, .setVolume(0)])
     #expect(record.release("curfew") == [.setVolume(0.5)])
 }
+
+@Test("Only the first holder sends media keys")
+func firstHolderSendsKeys() {
+    var record = MediaGuardRecord()
+    _ = record.hold("curfew", pid: 10, output: playing)
+    _ = record.hold("eye-protector", pid: 20, output: muted)
+    #expect(record.canSendKeys("curfew"))
+    #expect(!record.canSendKeys("eye-protector"))
+}
+
+@Test("A holder without permission to post keys does not claim, and does not block the other")
+func holderWithoutPermissionDoesNotClaim() {
+    var record = MediaGuardRecord()
+    _ = record.hold("curfew", pid: 10, output: muted, hasKeyPermission: false)
+    #expect(!record.canSendKeys("curfew"))
+    _ = record.hold("eye-protector", pid: 20, output: muted, hasKeyPermission: true)
+    #expect(record.canSendKeys("eye-protector"))
+}
+
+@Test("When the key sender releases or dies, the other holder only mutes until its next hold")
+func keySenderNotHandedOverMidEpisode() {
+    var record = MediaGuardRecord()
+    _ = record.hold("curfew", pid: 10, output: muted)
+    _ = record.hold("eye-protector", pid: 20, output: muted)
+    _ = record.release("curfew")
+    _ = record.recheck("eye-protector", pid: 20, output: muted, isPauseDue: false)
+    #expect(!record.canSendKeys("curfew"))
+    #expect(!record.canSendKeys("eye-protector"))
+
+    _ = record.hold("curfew", pid: 10, output: muted)
+    #expect(record.canSendKeys("curfew"))
+    _ = record.dropHolders { $0 != 10 }
+    _ = record.recheck("eye-protector", pid: 20, output: muted, isPauseDue: false)
+    #expect(!record.canSendKeys("eye-protector"))
+}
