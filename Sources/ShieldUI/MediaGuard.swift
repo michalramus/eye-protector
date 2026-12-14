@@ -94,16 +94,10 @@ private final class MediaGuardWorker: @unchecked Sendable {
     private func checkPlayback() {
         guard holdSync.isHoldWanted == true else { return }
         let action = playbackPauser.check(playing: AudioProcesses.readPlaying(), at: Date(), canPostKeys: canPostKeys())
-        switch action {
-        case .none:
-            break
-        case .sendMediaKey:
-            NSLog("media guard: something still plays, pressing play/pause")
-            MediaKey.postPlayPause()
-            schedulePlaybackCheck(after: 1.5)
-        case .giveUp:
-            NSLog("media guard: still playing after the play/pause key, leaving it muted")
-        }
+        guard action == .sendMediaKey else { return }
+        NSLog("media guard: something still plays, pressing play/pause")
+        MediaKey.postPlayPause()
+        schedulePlaybackCheck(after: 1.5)
     }
 
     /// True when this app may post key events; asks the user once per launch otherwise.

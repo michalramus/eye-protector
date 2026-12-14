@@ -15,7 +15,6 @@ public struct PlayingProcess: Hashable, Sendable {
 public enum PlaybackPauserAction: Equatable, Sendable {
     case none
     case sendMediaKey
-    case giveUp
 }
 
 /// Decides when to press the play/pause key during one shield episode.
