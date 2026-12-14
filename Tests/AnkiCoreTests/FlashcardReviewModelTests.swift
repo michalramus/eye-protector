@@ -40,6 +40,82 @@ private func makeModel(cards: [AnkiCard], recorder: Recorder) -> FlashcardReview
     )
 }
 
+private let editedCard = AnkiCard(cardId: 1, question: "edited q", answer: "edited a", css: "", deckName: "D", noteId: 9)
+
+@MainActor
+private func makeEditingModel(recorder: Recorder) async -> FlashcardReviewModel {
+    let model = FlashcardReviewModel(
+        loadCards: { _, _ in sampleCards },
+        submitAnswer: { recorder.submittedAnswers.append($0) },
+        syncAnki: { recorder.syncCount += 1 },
+        startSession: { recorder.startCount += 1 },
+        fetchNote: { noteId in AnkiNote(noteId: noteId, modelName: "M", fields: [AnkiNoteField(name: "Front", value: "f")]) },
+        saveNoteFields: { _, _ in },
+        reloadCard: { _ in editedCard }
+    )
+    model.begin(isEnabled: true, deck: "D", count: 2)
+    await model.waitForLoad()
+    return model
+}
+
+@Test("Editing disables reveal and grading until it ends")
+@MainActor
+func editingBlocksReviewActions() async {
+    let recorder = Recorder()
+    let model = await makeEditingModel(recorder: recorder)
+
+    model.startEditing()
+    #expect(model.isEditing)
+    model.revealAnswer()
+    #expect(model.session?.state == .showingQuestion(sampleCards[0]))
+
+    model.editor?.cancel()
+    #expect(!model.isEditing)
+    model.revealAnswer()
+    model.startEditing()
+    model.grade(ease: 3)
+    #expect(model.session?.state == .showingAnswer(sampleCards[0]))
+    #expect(recorder.submittedAnswers.isEmpty)
+}
+
+@Test("A saved edit swaps in the reloaded card on the same side and is no grade")
+@MainActor
+func savedEditReplacesCard() async {
+    let recorder = Recorder()
+    let model = await makeEditingModel(recorder: recorder)
+    model.revealAnswer()
+    model.startEditing()
+    await model.editor?.load()
+    model.editor?.fields[0].text = "changed"
+
+    await model.editor?.save()
+
+    #expect(!model.isEditing)
+    #expect(model.session?.state == .showingAnswer(editedCard))
+    #expect(recorder.submittedAnswers.isEmpty)
+    #expect(model.progressText == "1/2")
+}
+
+@Test("Cancelling an edit keeps the card as it was")
+@MainActor
+func cancelledEditKeepsCard() async {
+    let recorder = Recorder()
+    let model = await makeEditingModel(recorder: recorder)
+    model.startEditing()
+
+    model.editor?.cancel()
+
+    #expect(model.session?.state == .showingQuestion(sampleCards[0]))
+}
+
+@Test("Editing cannot start outside a review")
+@MainActor
+func editingNeedsReview() {
+    let model = makeModel(cards: sampleCards, recorder: Recorder())
+    model.startEditing()
+    #expect(!model.isEditing)
+}
+
 @Test("Anki disabled starts the session without loading")
 @MainActor
 func disabledStartsImmediately() {
