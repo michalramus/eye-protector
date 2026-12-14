@@ -106,6 +106,10 @@ unlocks.
 - The event log has `cooldown started` and `cooldown finished`; `--status`
   prints `cooldown: mm:ss` while it runs.
 
+While the unlock delay or the cooldown runs, the daemon holds a power assertion
+("Curfew countdown") so the Mac and the display do not idle-sleep. Closing the
+lid still sleeps. It is released when neither runs.
+
 ## Lockdown
 
 From up to 2 hours before the shield rises (night or weekend start) until the

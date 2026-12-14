@@ -355,3 +355,10 @@ Set `journalDirectory` to a scratch folder, never to real notes.
 - [ ] A running unlock delay starts over after the restart: pass a challenge,
       replace the app during the countdown. Pass: the shield stays up with a
       fresh challenge
+
+### No sleep during countdown
+
+- [ ] During an unlock delay or a cooldown run `pmset -g assertions`.
+      Pass: it lists "Curfew countdown" (PreventUserIdleDisplaySleep) and the
+      display stays on past the idle timeout. After the countdown ends the
+      line is gone
