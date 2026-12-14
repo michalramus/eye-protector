@@ -145,6 +145,20 @@ func endResetsEpisode() {
     #expect(runChecks(&pauser, [(101, [browser]), (104, [browser])]) == [.none, .sendMediaKey])
 }
 
+@Test("A media app that starts slowly, within 10 s of the key, gets the undo key, then no more keys")
+func slowStartAfterKeyIsUndone() {
+    var pauser = makePauserAfterKey()
+    #expect(runChecks(&pauser, [(5.5, [browser]), (7, []), (13, [music])]) == [.none, .none, .sendMediaKey])
+    let timeline: [(Double, Set<PlayingProcess>)] = [(16, []), (19, []), (22, [browser]), (25, [browser]), (28, [browser])]
+    #expect(runChecks(&pauser, timeline).allSatisfy { $0 == .none })
+}
+
+@Test("A media app that starts more than 10 s after the key is no reason to undo it")
+func lateStartAfterKeyIsNotUndone() {
+    var pauser = makePauserAfterKey()
+    #expect(runChecks(&pauser, [(5.5, []), (15, [music])]) == [.none, .none])
+}
+
 @Test("A media app that starts playing after the key gets the key again to undo it, then no more keys")
 func newPlaybackAfterKeyIsUndone() {
     var pauser = makePauserAfterKey()

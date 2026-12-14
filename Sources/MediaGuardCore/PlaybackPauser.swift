@@ -22,17 +22,25 @@ public struct PlaybackPauser: Sendable {
     private enum Stage: Sendable {
         case idle
         case waiting(keyAllowedAt: Date, playingSince: Date?)
-        case verifying(verifyAt: Date, playingAtKey: Set<PlayingProcess>)
-        /// Output kept running after the key; a browser may do that for a while after pausing.
-        /// Only a quiet stretch followed by steady playing counts as a new start.
-        case watching(quietSince: Date?, isRestartArmed: Bool, playingSince: Date?)
+        case watching(AfterKey)
         case gaveUp
+    }
+
+    /// What is known since the last key.
+    /// Output may keep running after the key; a browser may do that for a while after pausing.
+    private struct AfterKey: Sendable {
+        var keySentAt: Date
+        var playingAtKey: Set<PlayingProcess>
+        var quietSince: Date?
+        /// True once output was quiet long enough that playing again counts as a new start.
+        var isRestartArmed = false
+        var playingSince: Date?
     }
 
     /// How long the MediaRemote pause gets before output starts to count.
     private let mediaRemoteGrace: TimeInterval
-    /// How long after a key the output is checked again.
-    private let verifyDelay: TimeInterval
+    /// How long after a key a media app that starts playing is taken as woken by it.
+    private let undoWindow: TimeInterval = 10
     /// How long output must stay quiet before playing again counts as a new start.
     private let restartQuietTime: TimeInterval = 3
     /// How long checks in a row must see output before it gets the key.
@@ -64,9 +72,8 @@ public struct PlaybackPauser: Sendable {
 
     private var stage = Stage.idle
 
-    public init(mediaRemoteGrace: TimeInterval = 1, verifyDelay: TimeInterval = 1.5) {
+    public init(mediaRemoteGrace: TimeInterval = 1) {
         self.mediaRemoteGrace = mediaRemoteGrace
-        self.verifyDelay = verifyDelay
     }
 
     public mutating func begin(at now: Date) {
@@ -86,22 +93,29 @@ public struct PlaybackPauser: Sendable {
         switch stage {
         case .idle, .gaveUp:
             return .none
-        case .watching(let quietSince, let isRestartArmed, let playingSince):
+        case .watching(var afterKey):
+            // A media app that was quiet started soon after the key, so press again to stop it.
+            if now.timeIntervalSince(afterKey.keySentAt) <= undoWindow, !playing.isSubset(of: afterKey.playingAtKey) {
+                stage = .gaveUp
+                return .sendMediaKey
+            }
             guard !playing.isEmpty else {
-                let quietStart = quietSince ?? now
-                stage = .watching(
-                    quietSince: quietStart,
-                    isRestartArmed: now.timeIntervalSince(quietStart) >= restartQuietTime,
-                    playingSince: nil)
+                let quietStart = afterKey.quietSince ?? now
+                afterKey.quietSince = quietStart
+                afterKey.isRestartArmed = now.timeIntervalSince(quietStart) >= restartQuietTime
+                afterKey.playingSince = nil
+                stage = .watching(afterKey)
                 return .none
             }
-            guard isRestartArmed else {
-                stage = .watching(quietSince: nil, isRestartArmed: false, playingSince: nil)
+            afterKey.quietSince = nil
+            guard afterKey.isRestartArmed else {
+                stage = .watching(afterKey)
                 return .none
             }
-            let playingStart = playingSince ?? now
+            let playingStart = afterKey.playingSince ?? now
             guard now.timeIntervalSince(playingStart) >= steadyPlayingTime else {
-                stage = .watching(quietSince: nil, isRestartArmed: true, playingSince: playingStart)
+                afterKey.playingSince = playingStart
+                stage = .watching(afterKey)
                 return .none
             }
             return sendKey(playing: playing, at: now)
@@ -117,21 +131,12 @@ public struct PlaybackPauser: Sendable {
                 return .none
             }
             return sendKey(playing: playing, at: now)
-        case .verifying(let verifyAt, let playingAtKey):
-            guard now >= verifyAt else { return .none }
-            // The key started something that was quiet, so press it again to stop that.
-            guard playing.isSubset(of: playingAtKey) else {
-                stage = .gaveUp
-                return .sendMediaKey
-            }
-            stage = .watching(quietSince: playing.isEmpty ? now : nil, isRestartArmed: false, playingSince: nil)
-            return .none
         }
     }
 
-    /// Presses the key and waits to see what it did.
+    /// Presses the key and watches what it did.
     private mutating func sendKey(playing: Set<PlayingProcess>, at now: Date) -> PlaybackPauserAction {
-        stage = .verifying(verifyAt: now.addingTimeInterval(verifyDelay), playingAtKey: playing)
+        stage = .watching(AfterKey(keySentAt: now, playingAtKey: playing))
         return .sendMediaKey
     }
 }
