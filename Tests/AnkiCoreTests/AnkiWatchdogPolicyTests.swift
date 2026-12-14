@@ -153,3 +153,26 @@ func failuresResetWhenInactive() {
 
     #expect(action == .none)
 }
+
+@Test("After two restarts without a good ping it gives up until Anki responds")
+func givesUpAfterTwoUselessRestarts() {
+    var policy = AnkiWatchdogPolicy()
+
+    _ = policy.decide(makeObservation())
+    let firstRestart = policy.decide(makeObservation(secondsAfterStart: 30))
+    _ = policy.decide(makeObservation(secondsAfterStart: 100))
+    let secondRestart = policy.decide(makeObservation(secondsAfterStart: 330))
+    _ = policy.decide(makeObservation(secondsAfterStart: 400))
+    let thirdAttempt = policy.decide(makeObservation(secondsAfterStart: 700))
+    let isGivingUp = policy.isGivingUp
+    _ = policy.decide(makeObservation(isPingOK: true, secondsAfterStart: 710))
+    _ = policy.decide(makeObservation(secondsAfterStart: 800))
+    let afterRecovery = policy.decide(makeObservation(secondsAfterStart: 840))
+
+    #expect(firstRestart == .restart)
+    #expect(secondRestart == .restart)
+    #expect(thirdAttempt == .none)
+    #expect(isGivingUp)
+    #expect(!policy.isGivingUp)
+    #expect(afterRecovery == .restart)
+}

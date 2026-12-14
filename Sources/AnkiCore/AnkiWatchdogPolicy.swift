@@ -50,7 +50,14 @@ public struct AnkiWatchdogPolicy: Sendable {
 
     private var lastLaunchTime: Date?
     private var lastRestartTime: Date?
+    /// Restarts in a row that did not bring a good ping back.
+    public static let restartAttemptLimit = 2
+
     private var failingSinceTime: Date?
+    private var uselessRestartCount = 0
+
+    /// True once restarts stopped helping; a good ping ends it.
+    public var isGivingUp: Bool { uselessRestartCount >= Self.restartAttemptLimit }
 
     public init() {}
 
@@ -68,6 +75,7 @@ public struct AnkiWatchdogPolicy: Sendable {
             return .launch
         }
         if observation.isPingOK {
+            uselessRestartCount = 0
             failingSinceTime = nil
             return .none
         }
@@ -80,9 +88,10 @@ public struct AnkiWatchdogPolicy: Sendable {
             observation.now.timeIntervalSince($0) >= Self.activityQuietTime
         } ?? true
         let hasFailedLongEnough = observation.now.timeIntervalSince(firstFailureTime) >= Self.failureDuration
-        if hasFailedLongEnough, observation.ankiUptime >= Self.startupGrace, isQuiet, !isCoolingDown {
+        if hasFailedLongEnough, observation.ankiUptime >= Self.startupGrace, isQuiet, !isCoolingDown, !isGivingUp {
             failingSinceTime = nil
             lastRestartTime = observation.now
+            uselessRestartCount += 1
             lastLaunchTime = observation.now
             return .restart
         }
