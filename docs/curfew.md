@@ -187,10 +187,36 @@ few seconds by whichever app is still running, and an app that crashed clears
 its own hold the next time it starts with no shield up. A record that cannot
 be read is treated as owing an unmute, given back once nobody holds the shield.
 
-Pausing uses `MRMediaRemoteSendCommand` from the private MediaRemote framework.
-It is not a public API and may stop working in a future macOS; if it cannot be
-loaded the pause is skipped and muting still works. The media play/pause key is
-not simulated, because it toggles and could start playback.
+Pausing first uses `MRMediaRemoteSendCommand` from the private MediaRemote
+framework. Since macOS 15.4 it is ignored for third-party apps (YouTube in
+Firefox keeps playing, only muted), so it is a harmless first try. A second
+after the shield comes up the agent asks CoreAudio which processes are sending
+sound (`kAudioHardwarePropertyProcessObjectList`,
+`kAudioProcessPropertyIsRunningOutput`; this works while muted). If one is, it
+presses the system play/pause media key once. The key toggles, so it is
+pressed only when something plays, and the result is checked 1.5 s later:
+
+- the process stopped: done; if playback starts again later on the shield, the
+  same steps run again
+- it still plays: one more press on a re-check at least 3 s later, then it
+  gives up until the shield comes down and leaves only the mute
+- a process that was quiet started playing (the key woke the wrong app): the
+  key is pressed once more to undo that, and it gives up until the shield
+  comes down
+
+Ignored as "playing": the agent's own process, Eye Protector and Curfew, and a
+few system processes that make sound without being media
+(`systemsoundserverd`, `com.apple.PowerChime`, `com.apple.accessibility.heard`
+for Background Sounds, `com.apple.CoreSpeech`,
+`com.apple.audio.Core-Audio-Driver-Service.helper`). Everything else counts,
+including processes without a bundle id.
+
+Posting the key needs the Accessibility permission, granted to the agent (the
+process in your session); the root daemon never posts keys. On the first
+shield without it the agent asks once (the prompt may sit behind the shield)
+and logs it; until it is allowed only the mute works. Allow "Curfew" in System
+Settings → Privacy & Security → Accessibility. The build is signed ad hoc, so
+after a rebuild macOS may need the entry removed and added again.
 
 ## Install and uninstall
 
