@@ -100,6 +100,15 @@ func firstHolderSendsKeys() {
     #expect(!record.canSendKeys("eye-protector"))
 }
 
+@Test("A holder without permission to post keys does not claim, and does not block the other")
+func holderWithoutPermissionDoesNotClaim() {
+    var record = MediaGuardRecord()
+    _ = record.hold("curfew", pid: 10, output: muted, hasKeyPermission: false)
+    #expect(!record.canSendKeys("curfew"))
+    _ = record.hold("eye-protector", pid: 20, output: muted, hasKeyPermission: true)
+    #expect(record.canSendKeys("eye-protector"))
+}
+
 @Test("When the key sender releases or dies, the other holder only mutes until its next hold")
 func keySenderNotHandedOverMidEpisode() {
     var record = MediaGuardRecord()

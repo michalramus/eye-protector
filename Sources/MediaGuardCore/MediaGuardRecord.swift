@@ -49,9 +49,12 @@ public struct MediaGuardRecord: Codable, Equatable, Sendable {
     }
 
     /// Registers a holder and returns what silences the machine.
-    public mutating func hold(_ holder: String, pid: Int32, output: OutputReading) -> [MediaGuardAction] {
+    /// A holder allowed to post keys becomes key sender when there is none yet.
+    public mutating func hold(
+        _ holder: String, pid: Int32, output: OutputReading, hasKeyPermission: Bool = true
+    ) -> [MediaGuardAction] {
         holders[holder] = pid
-        keySender = keySender ?? holder
+        if hasKeyPermission { keySender = keySender ?? holder }
         return [.pause] + silence(output)
     }
 
