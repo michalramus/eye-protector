@@ -60,3 +60,16 @@ func stillPlayingRetriesOnceThenGivesUp() {
     }
     #expect(actions == [.sendMediaKey, .none, .none, .sendMediaKey, .giveUp, .none, .none])
 }
+
+@Test("A process that starts playing after the key gets the key again to undo it, then give up")
+func newPlaybackAfterKeyIsUndone() {
+    let music = PlayingProcess(pid: 200, bundleID: "com.spotify.client")
+    var pauser = PlaybackPauser()
+    pauser.begin(at: episodeStart)
+    #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .sendMediaKey)
+    #expect(pauser.check(playing: [browser, music], at: episodeStart.addingTimeInterval(2.5), canPostKeys: true) == .sendMediaKey)
+    for second in 4...20 {
+        let action = pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(Double(second)), canPostKeys: true)
+        #expect(action == .none)
+    }
+}

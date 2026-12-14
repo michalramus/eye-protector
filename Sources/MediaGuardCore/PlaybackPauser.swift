@@ -64,6 +64,11 @@ public struct PlaybackPauser: Sendable {
             return sendKey(playing: playing, at: now, keyCount: maxKeyCount)
         case .verifying(let verifyAt, let playingAtKey, let keyCount):
             guard now >= verifyAt else { return .none }
+            // The key started something that was quiet, so press it again to stop that.
+            guard playing.isSubset(of: playingAtKey) else {
+                stage = .finished
+                return .sendMediaKey
+            }
             guard !playing.isDisjoint(with: playingAtKey) else {
                 stage = .finished
                 return .none
