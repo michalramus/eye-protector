@@ -132,3 +132,19 @@ func queueSyncsAfterLaterSuccess() async {
 
     #expect(transport.requestBodies.compactMap(readAction) == ["answerCards", "answerCards", "sync"])
 }
+
+@Test("The queue records when it last had Anki work")
+func queueRecordsActivity() async {
+    let activity = AnkiActivity()
+    let transport = FakeTransport(replies: [recordedReply, okReply])
+    let queue = AnkiWriteQueue(client: AnkiConnectClient(transport: transport), activity: activity) { _ in }
+    #expect(activity.lastTime == nil)
+
+    queue.enqueueAnswer(AnkiAnswer(cardId: 1, ease: 3))
+    #expect(activity.lastTime != nil)
+    let enqueuedTime = activity.lastTime
+    queue.enqueueSync()
+    await queue.finish()
+
+    #expect(activity.lastTime! >= enqueuedTime!)
+}

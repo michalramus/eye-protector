@@ -8,13 +8,18 @@ public final class AnkiWriteQueue: Sendable {
 
     private let commands: AsyncStream<Command>.Continuation
     private let worker: Task<Void, Never>
+    private let activity: AnkiActivity
 
-    public init(client: AnkiConnectClient, onFailure: @escaping @Sendable (AnkiError) -> Void) {
+    public init(
+        client: AnkiConnectClient, activity: AnkiActivity = AnkiActivity(),
+        onFailure: @escaping @Sendable (AnkiError) -> Void) {
         let (stream, continuation) = AsyncStream<Command>.makeStream()
         commands = continuation
+        self.activity = activity
         worker = Task.detached {
             var isAnkiUnreachable = false
             for await command in stream {
+                defer { activity.markNow() }
                 switch command {
                 case .answer(let answer):
                     do {
@@ -39,10 +44,12 @@ public final class AnkiWriteQueue: Sendable {
     }
 
     public func enqueueAnswer(_ answer: AnkiAnswer) {
+        activity.markNow()
         commands.yield(.answer(answer))
     }
 
     public func enqueueSync() {
+        activity.markNow()
         commands.yield(.sync)
     }
 
