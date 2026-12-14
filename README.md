@@ -70,10 +70,13 @@ starting playback:
   least 3 s, then playing again for at least 3 s.
 - If within 10 s of any press a media app that was quiet starts playing (the
   key woke the wrong app), the key is pressed once more to undo that and no
-  more keys are sent for this break.
+  more keys are sent for this break. Apps are compared, not processes, so a
+  new Chrome or Spotify helper is not taken as a new app.
 - When Eye Protector and Curfew both hold the shield, only one presses: the
-  first holder, named `keySender` in the shared record. The other only mutes;
-  it takes over if the first one releases or dies.
+  first holder that has the Accessibility permission when it starts holding,
+  named `keySender` in the shared record. The other only mutes. Nobody takes
+  over mid-shield: if the key sender releases or dies, the other app only
+  mutes until its next break or shield.
 
 Media apps, in `PlaybackPauser.mediaBundleIDs`: Firefox, Safari, Music, TV,
 VLC, IINA. In `PlaybackPauser.mediaBundleIDFamilies`, where the sound may come

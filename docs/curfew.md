@@ -197,9 +197,11 @@ Safari, Music, TV, VLC, IINA, and Chrome, Brave, Arc, Edge, Spotify with their
 helpers); the first press needs output on two checks in a row spanning at
 least 3 s; no second press while the output still runs, only after it was
 quiet for 3 s and then played again for 3 s; a media app that starts within
-10 s of a press gets one undo press, then no more keys until the shield comes
-down. When both apps hold the shield only the first holder (`keySender` in the
-shared record) presses; the other only mutes.
+10 s of a press gets one undo press (apps are compared, not helper
+processes), then no more keys until the shield comes down. When both apps hold
+the shield only the first holder that has the Accessibility permission when it
+starts holding (`keySender` in the shared record) presses; the other only
+mutes, and does not take over if the key sender releases or dies.
 
 Posting the key needs the Accessibility permission, granted to the agent (the
 process in your session); the root daemon never posts keys. The first time a
