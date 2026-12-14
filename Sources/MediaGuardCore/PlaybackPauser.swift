@@ -84,6 +84,15 @@ public struct PlaybackPauser: Sendable {
         stage = .idle
     }
 
+    /// False when a check could not lead to a key, so reading CoreAudio can be skipped.
+    public func isCheckDue(at now: Date) -> Bool {
+        switch stage {
+        case .idle, .gaveUp: false
+        case .waiting(let keyAllowedAt, _): now >= keyAllowedAt
+        case .watching: true
+        }
+    }
+
     /// Takes what CoreAudio reports as playing now and returns what to do with the key.
     /// `canPostKeys` is asked only when a key is about to be sent; without it nothing changes.
     public mutating func check(

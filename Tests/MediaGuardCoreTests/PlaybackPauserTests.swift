@@ -70,6 +70,17 @@ func permissionAskedOnlyForKey() {
     #expect(permissionAskCount == 0)
 }
 
+@Test("A check is due only during an episode, after the MediaRemote second, until it gives up")
+func checkDueOnlyWhileUseful() {
+    var pauser = PlaybackPauser()
+    #expect(!pauser.isCheckDue(at: episodeStart))
+    pauser.begin(at: episodeStart)
+    #expect(!pauser.isCheckDue(at: episodeStart.addingTimeInterval(0.5)))
+    #expect(pauser.isCheckDue(at: episodeStart.addingTimeInterval(1)))
+    _ = runChecks(&pauser, [(1, [browser]), (4, [browser]), (5.5, [browser, music])])
+    #expect(!pauser.isCheckDue(at: episodeStart.addingTimeInterval(7)))
+}
+
 @Test("Output before the MediaRemote pause had its second does not count")
 func outputBeforeGraceDoesNotCount() {
     var pauser = PlaybackPauser()
