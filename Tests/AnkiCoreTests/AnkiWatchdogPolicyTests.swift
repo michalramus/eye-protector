@@ -31,3 +31,12 @@ func disabledDoesNothing() {
 
     #expect(action == .none)
 }
+
+@Test("Anki not running launches it")
+func notRunningLaunches() {
+    var policy = AnkiWatchdogPolicy()
+
+    let action = policy.decide(makeObservation(isAnkiRunning: false))
+
+    #expect(action == .launch)
+}
