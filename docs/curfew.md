@@ -189,33 +189,22 @@ be read is treated as owing an unmute, given back once nobody holds the shield.
 
 Pausing first uses `MRMediaRemoteSendCommand` from the private MediaRemote
 framework. Since macOS 15.4 it is ignored for third-party apps (YouTube in
-Firefox keeps playing, only muted), so it is a harmless first try. A second
-after the shield comes up the agent asks CoreAudio which processes are sending
-sound (`kAudioHardwarePropertyProcessObjectList`,
-`kAudioProcessPropertyIsRunningOutput`; this works while muted). If one is, it
-presses the system play/pause media key once. The key toggles, so it is
-pressed only when something plays, and the result is checked 1.5 s later:
-
-- a process that was quiet started playing (the key woke the wrong app): the
-  key is pressed once more to undo that, and no more keys until the shield
-  comes down
-- otherwise no second press, even if the output still runs: a browser can
-  keep reporting output for seconds after pausing, and another press would
-  start the video again. The key is pressed again only for a real restart:
-  output quiet for at least 3 s, then playing on two re-checks in a row
-  (about 6 s)
-
-Ignored as "playing": the agent's own process, Eye Protector and Curfew, and a
-few system processes that make sound without being media
-(`systemsoundserverd`, `com.apple.PowerChime`, `com.apple.accessibility.heard`
-for Background Sounds, `com.apple.CoreSpeech`,
-`com.apple.audio.Core-Audio-Driver-Service.helper`). Everything else counts,
-including processes without a bundle id.
+Firefox keeps playing, only muted), so it is a harmless first try. Then the
+agent uses the system play/pause media key. The key toggles, so the rules aim
+at never starting playback. They are the same as for an Eye Protector break,
+see the README ("Sound during a break"): only media apps count (Firefox,
+Safari, Music, TV, VLC, IINA, and Chrome, Brave, Arc, Edge, Spotify with their
+helpers); the first press needs output on two checks in a row spanning at
+least 3 s; no second press while the output still runs, only after it was
+quiet for 3 s and then played again for 3 s; a media app that starts within
+10 s of a press gets one undo press, then no more keys until the shield comes
+down. When both apps hold the shield only the first holder (`keySender` in the
+shared record) presses; the other only mutes.
 
 Posting the key needs the Accessibility permission, granted to the agent (the
-process in your session); the root daemon never posts keys. On the first
-shield without it the agent asks once (the prompt may sit behind the shield)
-and logs it; until it is allowed only the mute works. Allow "Curfew" in System
+process in your session); the root daemon never posts keys. The first time a
+press is due without it the agent asks once (the prompt may sit behind the
+shield) and logs it; until it is allowed only the mute works. Allow "Curfew" in System
 Settings → Privacy & Security → Accessibility. The build is signed ad hoc, so
 after a rebuild macOS may need the entry removed and added again.
 

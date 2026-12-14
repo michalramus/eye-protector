@@ -54,31 +54,37 @@ be read is treated as owing an unmute, given back once nobody holds the shield.
 
 Pausing first uses `MRMediaRemoteSendCommand` from the private MediaRemote
 framework. Since macOS 15.4 it is ignored for third-party apps (YouTube in
-Firefox keeps playing, only muted), so it is a harmless first try. A second
-after the break starts the app asks CoreAudio which processes are sending sound
-(`kAudioHardwarePropertyProcessObjectList`, `kAudioProcessPropertyIsRunningOutput`;
-this works while muted). If one is, it presses the system play/pause media key
-once. The key toggles, so it is pressed only when something plays, and the
-result is checked 1.5 s later:
+Firefox keeps playing, only muted), so it is a harmless first try. Then the
+system play/pause media key is used. The key toggles, so the rules aim at never
+starting playback:
 
-- a process that was quiet started playing (the key woke the wrong app): the
-  key is pressed once more to undo that, and no more keys for this break
-- otherwise no second press, even if the output still runs: a browser can
-  keep reporting output for seconds after pausing, and another press would
-  start the video again. The key is pressed again only for a real restart:
-  output quiet for at least 3 s, then playing on two re-checks in a row
-  (about 6 s)
+- From a second after the break starts, CoreAudio is asked every 3 s which
+  processes send sound (`kAudioHardwarePropertyProcessObjectList`,
+  `kAudioProcessPropertyIsRunningOutput`; this works while muted). Only media
+  apps count (list below).
+- The first press comes only when a media app sends sound on two checks in a
+  row spanning at least 3 s, about 4 s into the break.
+- No second press while the output still runs: a browser can keep reporting
+  output for seconds after pausing, and another press would start the video
+  again. The key is pressed again only for a real restart: output quiet for at
+  least 3 s, then playing again for at least 3 s.
+- If within 10 s of any press a media app that was quiet starts playing (the
+  key woke the wrong app), the key is pressed once more to undo that and no
+  more keys are sent for this break.
+- When Eye Protector and Curfew both hold the shield, only one presses: the
+  first holder, named `keySender` in the shared record. The other only mutes;
+  it takes over if the first one releases or dies.
 
-Ignored as "playing": this app's own process, Eye Protector and Curfew, and a
-few system processes that make sound without being media
-(`systemsoundserverd`, `com.apple.PowerChime`, `com.apple.accessibility.heard`
-for Background Sounds, `com.apple.CoreSpeech`,
-`com.apple.audio.Core-Audio-Driver-Service.helper`). Everything else counts,
-including processes without a bundle id.
+Media apps, in `PlaybackPauser.mediaBundleIDs`: Firefox, Safari, Music, TV,
+VLC, IINA. In `PlaybackPauser.mediaBundleIDFamilies`, where the sound may come
+from a helper whose bundle id starts with the app's: Chrome, Brave, Arc, Edge,
+Spotify. Anything else (notification sounds, system sounds, the shield apps)
+is ignored. Safari plays through the shared `com.apple.WebKit.GPU` process,
+which is not on the list, so Safari may only be muted.
 
-Posting the key needs the Accessibility permission. On the first break without
-it the app asks once (the prompt may sit behind the overlay) and logs it; until
-it is allowed only the mute works. Allow "Eye Protector" in System Settings →
+Posting the key needs the Accessibility permission. The first time a press is
+due without it, the app asks once (the prompt may sit behind the overlay) and
+logs it; until it is allowed only the mute works. Allow "Eye Protector" in System Settings →
 Privacy & Security → Accessibility. The build is signed ad hoc, so after a
 rebuild macOS may need the entry removed and added again.
 
