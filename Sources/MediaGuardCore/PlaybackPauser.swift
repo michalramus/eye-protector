@@ -20,13 +20,21 @@ public enum PlaybackPauserAction: Equatable, Sendable {
 
 /// Decides when to press the play/pause key during one shield episode.
 public struct PlaybackPauser: Sendable {
+    /// How long the MediaRemote pause gets before the key is tried.
+    private let mediaRemoteGrace: TimeInterval
     private var hasSentKey = false
+    private var keyAllowedAt: Date?
 
-    public init() {}
+    public init(mediaRemoteGrace: TimeInterval = 1) {
+        self.mediaRemoteGrace = mediaRemoteGrace
+    }
 
-    public mutating func begin(at now: Date) {}
+    public mutating func begin(at now: Date) {
+        keyAllowedAt = now.addingTimeInterval(mediaRemoteGrace)
+    }
 
     public mutating func check(playing: Set<PlayingProcess>, at now: Date, canPostKeys: Bool) -> PlaybackPauserAction {
+        guard let keyAllowedAt, now >= keyAllowedAt else { return .none }
         guard canPostKeys, !playing.isEmpty, !hasSentKey else { return .none }
         hasSentKey = true
         return .sendMediaKey

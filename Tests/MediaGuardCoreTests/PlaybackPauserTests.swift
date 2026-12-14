@@ -31,3 +31,11 @@ func noPermissionNoKey() {
         #expect(action == .none)
     }
 }
+
+@Test("The key waits a second after the shield comes up, for the MediaRemote pause")
+func keyWaitsForMediaRemotePause() {
+    var pauser = PlaybackPauser()
+    pauser.begin(at: episodeStart)
+    #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(0.5), canPostKeys: true) == .none)
+    #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .sendMediaKey)
+}
