@@ -46,6 +46,8 @@ final class CurfewDaemon: Sendable {
     /// Only the launchd-run daemon restarts itself; a hand-run one has nothing to bring it back.
     private let binaryWatcher: BinaryWatcher?
     private let box: Mutex<Box>
+    // Only used inside the tick's box lock.
+    private nonisolated(unsafe) let sleepBlocker = SleepBlocker()
 
     init(paths: Paths = .current) {
         self.paths = paths
@@ -171,9 +173,21 @@ final class CurfewDaemon: Sendable {
 
             issueOrRetireChallenge(&box, decision: decision)
             announce(&box, decision: decision, delayEnd: delayEnd)
+            sleepBlocker.set(keepAwake: Self.shouldKeepAwake(decision))
             if !box.isUnlockSaveFailing {
                 persistIfDue(&box, now: now)
             }
+        }
+    }
+
+    private static func shouldKeepAwake(_ decision: ShieldDecision) -> Bool {
+        switch decision {
+        case .delaying(let remaining):
+            SleepPolicy.shouldKeepAwake(delayRemaining: remaining, cooldownRemaining: nil)
+        case .cooling(_, let remaining):
+            SleepPolicy.shouldKeepAwake(delayRemaining: nil, cooldownRemaining: remaining)
+        default:
+            false
         }
     }
 
