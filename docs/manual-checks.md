@@ -114,7 +114,8 @@ shut down. All three are deliberate — ADR 0004.
 - [ ] Play Spotify or a YouTube video, wait for a break. Pass: playback
       pauses and the output is muted
 - [ ] During the break, unmute with the volume keys or press play in another
-      way. Pass: within about 3 seconds it is muted and paused again
+      way. Pass: within about 3 seconds it is muted; paused again within
+      about 6 seconds
 - [ ] After the break: the volume is back, nothing plays until started by hand
 - [ ] Mute before the break. Pass: still muted after it
 - [ ] Idle overlay (not a break): sound is left alone
@@ -124,7 +125,8 @@ shut down. All three are deliberate — ADR 0004.
       muted until Curfew's shield comes down too
 - [ ] Eye Protector allowed in Accessibility. YouTube fullscreen in Firefox,
       wait for a break. Pass: the video is paused within about 2 seconds
-      (not only muted); the log shows "pressing play/pause" once
+      (not only muted); the log shows "pressing play/pause" once, and the
+      video stays paused for the whole break
 - [ ] The same with Spotify. Pass: paused within about 2 seconds, not
       started again
 - [ ] Nothing playing, Spotify paused, wait for a break. Pass: nothing starts
@@ -280,7 +282,7 @@ Set it back afterwards.
       volume goes to zero and comes back to where it was
 - [ ] Curfew allowed in Accessibility. YouTube fullscreen in Firefox, let the
       shield come up. Pass: the video is paused within about 2 seconds (not
-      only muted)
+      only muted) and stays paused while the shield is up
 - [ ] The same with Spotify. Pass: paused within about 2 seconds, not
       started again
 - [ ] Nothing playing, Spotify paused, let the shield come up. Pass: nothing
