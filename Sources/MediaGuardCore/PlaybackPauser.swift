@@ -20,11 +20,15 @@ public enum PlaybackPauserAction: Equatable, Sendable {
 
 /// Decides when to press the play/pause key during one shield episode.
 public struct PlaybackPauser: Sendable {
+    private var hasSentKey = false
+
     public init() {}
 
     public mutating func begin(at now: Date) {}
 
     public mutating func check(playing: Set<PlayingProcess>, at now: Date, canPostKeys: Bool) -> PlaybackPauserAction {
-        .none
+        guard !playing.isEmpty, !hasSentKey else { return .none }
+        hasSentKey = true
+        return .sendMediaKey
     }
 }

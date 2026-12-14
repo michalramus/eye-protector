@@ -13,3 +13,11 @@ func nothingPlayingSendsNoKey() {
     let action = pauser.check(playing: [], at: episodeStart.addingTimeInterval(1), canPostKeys: true)
     #expect(action == .none)
 }
+
+@Test("Something playing sends the key once")
+func playingSendsKeyOnce() {
+    var pauser = PlaybackPauser()
+    pauser.begin(at: episodeStart)
+    #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .sendMediaKey)
+    #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(1.5), canPostKeys: true) == .none)
+}
