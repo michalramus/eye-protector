@@ -61,10 +61,7 @@ final class CycleController {
                 try await ankiClient.updateNoteFields(noteId: noteId, fields: fields)
             },
             reloadCard: { cardId in
-                guard let freshCard = try await ankiClient.fetchCardsInfo(cardIds: [cardId]).first else {
-                    throw AnkiError.invalidResponse
-                }
-                return await inlineCardImages(freshCard, client: ankiClient)
+                try await reloadCardWithImages(client: ankiClient, cardId: cardId)
             }
         )
         overlay.model.review = review

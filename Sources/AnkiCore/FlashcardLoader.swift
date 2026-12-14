@@ -44,7 +44,7 @@ public func loadFlashcards(
 }
 
 /// Delivers the first result given to `finish`, to whoever waits for it.
-private final class FirstResultRace: @unchecked Sendable {
+final class FirstResultRace: @unchecked Sendable {
     private let lock = NSLock()
     private var fallbackCards: [AnkiCard] = []
     private var firstResult: [AnkiCard]?
