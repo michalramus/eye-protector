@@ -105,6 +105,32 @@ func endResetsEpisode() {
     #expect(pauser.check(playing: [browser], at: nextStart.addingTimeInterval(1), canPostKeys: true) == .sendMediaKey)
 }
 
+@Test("Output that went quiet for 3 s, then plays on two checks in a row, gets the key again")
+func genuineRestartAfterQuietGetsKey() {
+    var pauser = PlaybackPauser()
+    pauser.begin(at: episodeStart)
+    let actions = [(1, true), (2.5, true), (4, false), (7, false), (10, true), (13, true)].map { second, isBrowserPlaying in
+        pauser.check(
+            playing: isBrowserPlaying ? [browser] : [], at: episodeStart.addingTimeInterval(second), canPostKeys: true)
+    }
+    #expect(actions == [.sendMediaKey, .none, .none, .none, .none, .sendMediaKey])
+}
+
+@Test("A short quiet gap or a single playing check after the key gets no key")
+func shortQuietOrSinglePlayingCheckGetsNoKey() {
+    var pauser = PlaybackPauser()
+    pauser.begin(at: episodeStart)
+    let timeline = [
+        (1, true), (2.5, true), (4, false), (5, true), (6, true), (7, true),
+        (8, false), (11, false), (12, true), (13, false), (14, true),
+    ]
+    let actions = timeline.map { second, isBrowserPlaying in
+        pauser.check(
+            playing: isBrowserPlaying ? [browser] : [], at: episodeStart.addingTimeInterval(second), canPostKeys: true)
+    }
+    #expect(actions == [.sendMediaKey] + Array(repeating: .none, count: timeline.count - 1))
+}
+
 @Test("A process that starts playing after the key gets the key again to undo it, then give up")
 func newPlaybackAfterKeyIsUndone() {
     let music = PlayingProcess(pid: 200, bundleID: "com.spotify.client")

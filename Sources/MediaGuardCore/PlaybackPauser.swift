@@ -25,7 +25,8 @@ public struct PlaybackPauser: Sendable {
         case waiting(keyAllowedAt: Date)
         case verifying(verifyAt: Date, playingAtKey: Set<PlayingProcess>)
         /// Output kept running after the key; a browser may do that for a while after pausing.
-        case watching
+        /// Only a quiet stretch followed by steady playing counts as a new start.
+        case watching(quietSince: Date?, isRestartArmed: Bool, playingCheckCount: Int)
         case gaveUp
     }
 
@@ -33,6 +34,10 @@ public struct PlaybackPauser: Sendable {
     private let mediaRemoteGrace: TimeInterval
     /// How long after a key the output is checked again.
     private let verifyDelay: TimeInterval
+    /// How long output must stay quiet before playing again counts as a new start.
+    private let restartQuietTime: TimeInterval = 3
+    /// How many checks in a row must see playing before a new start gets the key.
+    private let restartPlayingCheckCount = 2
     /// The shield apps and system processes that may make sound without being media; see the README.
     public static let ignoredBundleIDs: Set<String> = [
         "com.michalramus.eyeprotector",
@@ -72,8 +77,26 @@ public struct PlaybackPauser: Sendable {
         guard canPostKeys else { return .none }
         let playing = reportedProcesses.filter { $0.pid != ownPID && !Self.ignoredBundleIDs.contains($0.bundleID) }
         switch stage {
-        case .idle, .gaveUp, .watching:
+        case .idle, .gaveUp:
             return .none
+        case .watching(let quietSince, let isRestartArmed, let playingCheckCount):
+            guard !playing.isEmpty else {
+                let quietStart = quietSince ?? now
+                stage = .watching(
+                    quietSince: quietStart,
+                    isRestartArmed: now.timeIntervalSince(quietStart) >= restartQuietTime,
+                    playingCheckCount: 0)
+                return .none
+            }
+            guard isRestartArmed else {
+                stage = .watching(quietSince: nil, isRestartArmed: false, playingCheckCount: 0)
+                return .none
+            }
+            guard playingCheckCount + 1 >= restartPlayingCheckCount else {
+                stage = .watching(quietSince: nil, isRestartArmed: true, playingCheckCount: playingCheckCount + 1)
+                return .none
+            }
+            return sendKey(playing: playing, at: now)
         case .waiting(let keyAllowedAt):
             guard now >= keyAllowedAt, !playing.isEmpty else { return .none }
             return sendKey(playing: playing, at: now)
@@ -85,7 +108,7 @@ public struct PlaybackPauser: Sendable {
                 return .sendMediaKey
             }
             guard !playing.isEmpty else { return waitForNewPlayback(at: now) }
-            stage = .watching
+            stage = .watching(quietSince: nil, isRestartArmed: false, playingCheckCount: 0)
             return .none
         }
     }
