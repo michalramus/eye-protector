@@ -55,6 +55,7 @@ public struct AnkiWatchdogPolicy: Sendable {
     /// Restarts in a row that did not bring a good ping back.
     public static let restartAttemptLimit = 2
 
+    private var isAnkiHealthy = false
     private var launchFailureCount = 0
     private var failingSinceTime: Date?
     private var uselessRestartCount = 0
@@ -79,7 +80,12 @@ public struct AnkiWatchdogPolicy: Sendable {
         launchFailureCount = 0
     }
 
+    /// Seconds to wait before the next check: short while Anki is unhealthy or unknown.
+    public var pingDelay: TimeInterval { isAnkiHealthy ? 30 : 5 }
+
     public mutating func decide(_ observation: AnkiWatchdogObservation) -> AnkiWatchdogAction {
+        isAnkiHealthy = observation.isEnabled && observation.isOverlayActive
+            && observation.isAnkiRunning && observation.isPingOK
         guard observation.isEnabled, observation.isOverlayActive else {
             failingSinceTime = nil
             return .none

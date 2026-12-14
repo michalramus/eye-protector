@@ -198,3 +198,34 @@ func launchFailureBacksOff() {
     policy.recordLaunchSuccess()
     #expect(policy.launchInterval == 60)
 }
+
+@Test("Pings come every 5 s until one succeeds, then every 30 s")
+func pingCadence() {
+    var policy = AnkiWatchdogPolicy()
+    #expect(policy.pingDelay == 5)
+
+    _ = policy.decide(makeObservation(isPingOK: true))
+    #expect(policy.pingDelay == 30)
+
+    _ = policy.decide(makeObservation(isPingOK: false, secondsAfterStart: 30))
+    #expect(policy.pingDelay == 5)
+
+    _ = policy.decide(makeObservation(isPingOK: true, secondsAfterStart: 35))
+    _ = policy.decide(makeObservation(isAnkiRunning: false, secondsAfterStart: 40))
+    #expect(policy.pingDelay == 5)
+}
+
+@Test("The cooldown and the pending failure survive the overlay going away; an inactive check never acts")
+func inactiveCheckKeepsCooldown() {
+    var policy = AnkiWatchdogPolicy()
+
+    _ = policy.decide(makeObservation())
+    let restartAction = policy.decide(makeObservation(secondsAfterStart: 30))
+    let inactiveAction = policy.decide(makeObservation(isOverlayActive: false, secondsAfterStart: 40))
+    _ = policy.decide(makeObservation(secondsAfterStart: 50))
+    let cooldownAction = policy.decide(makeObservation(secondsAfterStart: 100))
+
+    #expect(restartAction == .restart)
+    #expect(inactiveAction == .none)
+    #expect(cooldownAction == .none)
+}
