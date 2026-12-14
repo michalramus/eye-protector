@@ -50,3 +50,13 @@ func stoppedAfterKeyIsDone() {
         #expect(action == .none)
     }
 }
+
+@Test("Still playing after the key: one retry on a later check, then give up")
+func stillPlayingRetriesOnceThenGivesUp() {
+    var pauser = PlaybackPauser()
+    pauser.begin(at: episodeStart)
+    let actions = [1, 2.5, 4, 5.5, 7, 10, 13].map {
+        pauser.check(playing: [browser], at: episodeStart.addingTimeInterval($0), canPostKeys: true)
+    }
+    #expect(actions == [.sendMediaKey, .none, .none, .sendMediaKey, .giveUp, .none, .none])
+}

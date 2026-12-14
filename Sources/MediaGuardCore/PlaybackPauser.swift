@@ -20,23 +20,66 @@ public enum PlaybackPauserAction: Equatable, Sendable {
 
 /// Decides when to press the play/pause key during one shield episode.
 public struct PlaybackPauser: Sendable {
+    private enum Stage: Sendable {
+        case idle
+        case waiting(keyAllowedAt: Date)
+        case verifying(verifyAt: Date, playingAtKey: Set<PlayingProcess>, keyCount: Int)
+        case awaitingRetry(retryAt: Date)
+        case finished
+    }
+
     /// How long the MediaRemote pause gets before the key is tried.
     private let mediaRemoteGrace: TimeInterval
-    private var hasSentKey = false
-    private var keyAllowedAt: Date?
+    /// How long after a key the output is checked again.
+    private let verifyDelay: TimeInterval
+    /// How long after a failed check the key is tried once more.
+    private let retryDelay: TimeInterval
+    private let maxKeyCount = 2
+    private var stage = Stage.idle
 
-    public init(mediaRemoteGrace: TimeInterval = 1) {
+    public init(mediaRemoteGrace: TimeInterval = 1, verifyDelay: TimeInterval = 1.5, retryDelay: TimeInterval = 3) {
         self.mediaRemoteGrace = mediaRemoteGrace
+        self.verifyDelay = verifyDelay
+        self.retryDelay = retryDelay
     }
 
     public mutating func begin(at now: Date) {
-        keyAllowedAt = now.addingTimeInterval(mediaRemoteGrace)
+        stage = .waiting(keyAllowedAt: now.addingTimeInterval(mediaRemoteGrace))
     }
 
     public mutating func check(playing: Set<PlayingProcess>, at now: Date, canPostKeys: Bool) -> PlaybackPauserAction {
-        guard let keyAllowedAt, now >= keyAllowedAt else { return .none }
-        guard canPostKeys, !playing.isEmpty, !hasSentKey else { return .none }
-        hasSentKey = true
+        guard canPostKeys else { return .none }
+        switch stage {
+        case .idle, .finished:
+            return .none
+        case .waiting(let keyAllowedAt):
+            guard now >= keyAllowedAt, !playing.isEmpty else { return .none }
+            return sendKey(playing: playing, at: now, keyCount: 1)
+        case .awaitingRetry(let retryAt):
+            guard now >= retryAt else { return .none }
+            guard !playing.isEmpty else {
+                stage = .finished
+                return .none
+            }
+            return sendKey(playing: playing, at: now, keyCount: maxKeyCount)
+        case .verifying(let verifyAt, let playingAtKey, let keyCount):
+            guard now >= verifyAt else { return .none }
+            guard !playing.isDisjoint(with: playingAtKey) else {
+                stage = .finished
+                return .none
+            }
+            if keyCount < maxKeyCount {
+                stage = .awaitingRetry(retryAt: now.addingTimeInterval(retryDelay))
+                return .none
+            }
+            stage = .finished
+            return .giveUp
+        }
+    }
+
+    /// Presses the key and waits to see what it did.
+    private mutating func sendKey(playing: Set<PlayingProcess>, at now: Date, keyCount: Int) -> PlaybackPauserAction {
+        stage = .verifying(verifyAt: now.addingTimeInterval(verifyDelay), playingAtKey: playing, keyCount: keyCount)
         return .sendMediaKey
     }
 }
