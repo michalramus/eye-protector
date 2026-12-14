@@ -101,9 +101,14 @@ private final class MediaGuardWorker: @unchecked Sendable {
 
     /// Presses play/pause when a media app still plays behind the shield; true when it pressed.
     /// Only the holder named key sender in the shared record presses, so two apps never toggle twice.
+    /// With no key sender at all the checks still run, only to ask for the permission when a key is due.
     private func checkPlayback() -> Bool {
-        guard playbackPauser.isCheckDue(at: Date()), store.readRecord().canSendKeys(holder) else { return false }
-        let action = playbackPauser.check(playing: AudioProcesses.readPlaying(), at: Date(), canPostKeys: canPostKeys)
+        guard playbackPauser.isCheckDue(at: Date()) else { return false }
+        let record = store.readRecord()
+        let isKeySender = record.canSendKeys(holder)
+        guard isKeySender || record.keySender == nil else { return false }
+        let action = playbackPauser.check(
+            playing: AudioProcesses.readPlaying(), at: Date(), canPostKeys: { canPostKeys() && isKeySender })
         guard action == .sendMediaKey else { return false }
         NSLog("media guard: a media app still plays, pressing play/pause")
         // NSEvent is AppKit, so the key is built and posted on the main thread.
@@ -127,9 +132,10 @@ private final class MediaGuardWorker: @unchecked Sendable {
         guard let holding = holdSync.isHoldWanted else { return }
         let holder = self.holder
         let pid = getpid()
+        let hasKeyPermission = holding && CGPreflightPostEventAccess()
         let isSaved = perform { record in
             holding
-                ? record.hold(holder, pid: pid, output: OutputDevice.read())
+                ? record.hold(holder, pid: pid, output: OutputDevice.read(), hasKeyPermission: hasKeyPermission)
                 : record.release(holder)
         }
         if isSaved { holdSync.markSaved(holding) }
