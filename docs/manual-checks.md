@@ -110,7 +110,10 @@ shut down. All three are deliberate — ADR 0004.
 - [ ] Edit (E) on question and on answer: editor lists the note's fields in Anki's order with raw HTML, monospaced; typing space, 1-4 and e only types
 - [ ] Paste (Cmd+V) works in a field; quotes and dashes are not turned into smart ones
 - [ ] Cmd+Return and Cmd+S save; the same card shows again on the same side with the new text, picture still shows, progress unchanged, no grade sent
-- [ ] Esc and Cancel close the editor without changes; Anki's note is unchanged
+- [ ] Esc with no edits closes; Esc after typing asks "Discard changes?", a second Esc discards; Anki's note is unchanged
+- [ ] The first field has the cursor when the editor opens; Tab and Shift-Tab move between fields
+- [ ] With an input method (e.g. Japanese) composing text, Esc does not close the editor
+- [ ] Two cards of one note in a session: after editing the first, the second shows the new text
 - [ ] Quit Anki, then Save: orange error in the editor, text kept; restart Anki, Save again works
 - [ ] Edit an Anki field and check in Anki's browser that only that field changed
 - [ ] Other display during loading or review: hint text, Start, Settings and Quit disabled; clicking it does not break Space/1-4 on the main display
