@@ -16,9 +16,10 @@ final class CycleController {
     private let hud = WarningHUD()
     private let nets: SafetyNets
     private let mediaGuard = MediaGuard(holder: "eye-protector")
-    private let ankiWatchdog = AnkiWatchdog(client: CycleController.ankiClient)
+    private let ankiWatchdog = AnkiWatchdog(client: CycleController.ankiClient, activity: CycleController.ankiActivity)
 
     private nonisolated static let logger = Logger(subsystem: "eye-protector", category: "anki")
+    private static let ankiActivity = AnkiActivity()
     private static let ankiClient = AnkiConnectClient(transport: URLSessionAnkiTransport())
 
     private var ticker: Timer?
@@ -47,7 +48,7 @@ final class CycleController {
         )
 
         let ankiClient = Self.ankiClient
-        let ankiQueue = AnkiWriteQueue(client: ankiClient) { failure in
+        let ankiQueue = AnkiWriteQueue(client: ankiClient, activity: Self.ankiActivity) { failure in
             Self.logger.error("Anki write failed: \(String(describing: failure))")
         }
         let review = FlashcardReviewModel(

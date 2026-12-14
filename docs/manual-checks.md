@@ -113,13 +113,13 @@ shut down. All three are deliberate — ADR 0004.
 
 Watch with `log stream --predicate 'subsystem=="eye-protector" AND category=="anki"'`.
 
-- [ ] Anki on, quit Anki, wait for a Break or sit on the Start screen: within ~5 s Anki relaunches hidden, focus stays on the overlay
+- [ ] Anki on, quit Anki, wait for a Break or sit on the Start screen: within ~5 s Anki relaunches, focus stays on the overlay
 - [ ] Quit Anki again right after: it is not relaunched for 60 s
 - [ ] During a Session (Anki closed): Anki is not launched, no log lines
 - [ ] Anki off in Settings, Anki closed, overlay up: Anki is not launched
-- [ ] Anki running but AnkiConnect missing (disable the AnkiConnect add-on in Anki, restart Anki once, leave it disabled): on the overlay, 60 s after Anki started and 2 failed pings (~10 s) Anki is quit and relaunched; log says restarting
-- [ ] After that restart, no second restart for 5 min even if the add-on is still disabled
-- [ ] Anki that ignores quit (for example a modal dialog open): force-killed after 30 s, then relaunched
+- [ ] Anki running but AnkiConnect missing (disable the AnkiConnect add-on in Anki, restart Anki once, leave it disabled): on the overlay, 60 s after Anki started and 30 s of failed pings Anki is quit and relaunched; log says restarting
+- [ ] After that restart, no second restart for 5 min; after the second useless restart the log says it gives up until Anki responds
+- [ ] Anki that ignores quit (for example a modal dialog open): force-killed after 120 s, then relaunched
 - [ ] The UI stays responsive during all of this, no watchdog kill
 
 ## Sound during a break
