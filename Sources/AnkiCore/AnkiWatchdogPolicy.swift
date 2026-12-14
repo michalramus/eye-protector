@@ -32,11 +32,22 @@ public enum AnkiWatchdogAction: Equatable, Sendable {
 
 /// Decides when to launch or restart Anki so AnkiConnect is up.
 public struct AnkiWatchdogPolicy: Sendable {
+    /// Least time between two launches.
+    public static let launchInterval: TimeInterval = 60
+
+    private var lastLaunchTime: Date?
+
     public init() {}
 
     public mutating func decide(_ observation: AnkiWatchdogObservation) -> AnkiWatchdogAction {
         guard observation.isEnabled, observation.isOverlayActive else { return .none }
-        if !observation.isAnkiRunning { return .launch }
+        if !observation.isAnkiRunning {
+            if let lastLaunchTime, observation.now.timeIntervalSince(lastLaunchTime) < Self.launchInterval {
+                return .none
+            }
+            lastLaunchTime = observation.now
+            return .launch
+        }
         return .none
     }
 }

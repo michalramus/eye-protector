@@ -49,3 +49,16 @@ func inactiveOverlayDoesNothing() {
 
     #expect(action == .none)
 }
+
+@Test("A launch is not repeated within 60 s but is after")
+func launchIsRateLimited() {
+    var policy = AnkiWatchdogPolicy()
+
+    let firstAction = policy.decide(makeObservation(isAnkiRunning: false))
+    let earlyAction = policy.decide(makeObservation(isAnkiRunning: false, secondsAfterStart: 59))
+    let lateAction = policy.decide(makeObservation(isAnkiRunning: false, secondsAfterStart: 60))
+
+    #expect(firstAction == .launch)
+    #expect(earlyAction == .none)
+    #expect(lateAction == .launch)
+}
