@@ -69,6 +69,23 @@ func replaceCurrentCardIgnoresOtherCard() {
     #expect(session.state == .showingQuestion(makeCard(1)))
 }
 
+@Test("Queued cards of a note are listed and can be replaced")
+func queuedCardsOfNote() {
+    let siblingCard = AnkiCard(cardId: 2, question: "q2", answer: "a2", css: "", deckName: "D", noteId: 5)
+    let otherCard = AnkiCard(cardId: 3, question: "q3", answer: "a3", css: "", deckName: "D", noteId: 6)
+    let currentCard = AnkiCard(cardId: 1, question: "q1", answer: "a1", css: "", deckName: "D", noteId: 5)
+    var session = FlashcardSession(cards: [currentCard, siblingCard, otherCard])
+
+    #expect(session.getQueuedCardIds(forNoteId: 5) == [2])
+
+    let refreshedCard = AnkiCard(cardId: 2, question: "new", answer: "new", css: "", deckName: "D", noteId: 5)
+    session.replaceQueuedCard(with: refreshedCard)
+    session.revealAnswer()
+    session.grade(ease: 3)
+
+    #expect(session.state == .showingQuestion(refreshedCard))
+}
+
 @Test("A session with no cards is finished at once")
 func emptySessionIsFinished() {
     #expect(FlashcardSession(cards: []).state == .finished)
