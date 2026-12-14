@@ -106,7 +106,8 @@ private final class MediaGuardWorker: @unchecked Sendable {
         let action = playbackPauser.check(playing: AudioProcesses.readPlaying(), at: Date(), canPostKeys: canPostKeys)
         guard action == .sendMediaKey else { return false }
         NSLog("media guard: a media app still plays, pressing play/pause")
-        MediaKey.postPlayPause()
+        // NSEvent is AppKit, so the key is built and posted on the main thread.
+        DispatchQueue.main.async { MainActor.assumeIsolated { MediaKey.postPlayPause() } }
         return true
     }
 
@@ -116,7 +117,7 @@ private final class MediaGuardWorker: @unchecked Sendable {
         if !hasRequestedPostAccess {
             hasRequestedPostAccess = true
             NSLog("media guard: no Accessibility permission, asking; until then only mute works")
-            CGRequestPostEventAccess()
+            DispatchQueue.main.async { _ = CGRequestPostEventAccess() }
         }
         return false
     }
@@ -211,6 +212,7 @@ private enum NowPlaying {
 
 /// Presses the system play/pause media key, which toggles the Now Playing app.
 /// Needs the Accessibility permission; without it the event is dropped.
+@MainActor
 private enum MediaKey {
     /// `NX_KEYTYPE_PLAY`.
     private static let playKeyCode = 16
