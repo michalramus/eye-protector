@@ -10,7 +10,7 @@ final class AnkiWatchdog: @unchecked Sendable {
     private static let logger = Logger(subsystem: "eye-protector", category: "anki")
     private static let ankiBundleId = "net.ankiweb.anki"
     private static let pingInterval: Duration = .seconds(5)
-    private static let quitTimeout: Duration = .seconds(30)
+    private static let quitTimeout: Duration = .seconds(120)
     private static let quitPollInterval: Duration = .milliseconds(500)
 
     private let client: AnkiConnectClient
