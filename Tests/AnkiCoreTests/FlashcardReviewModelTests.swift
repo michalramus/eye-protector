@@ -3,8 +3,8 @@ import Testing
 @testable import AnkiCore
 
 private let sampleCards = [
-    AnkiCard(cardId: 1, question: "q1", answer: "a1", css: "", deckName: "D"),
-    AnkiCard(cardId: 2, question: "q2", answer: "a2", css: "", deckName: "D"),
+    AnkiCard(cardId: 1, question: "q1", answer: "a1", css: "", deckName: "D", noteId: 11),
+    AnkiCard(cardId: 2, question: "q2", answer: "a2", css: "", deckName: "D", noteId: 12),
 ]
 
 /// Records what the model asked its collaborators to do.
@@ -106,6 +106,19 @@ func cancelledEditKeepsCard() async {
     model.editor?.cancel()
 
     #expect(model.session?.state == .showingQuestion(sampleCards[0]))
+}
+
+@Test("A card without a note id cannot be edited")
+@MainActor
+func editingNeedsNoteId() async {
+    let recorder = Recorder()
+    let model = makeModel(cards: [AnkiCard(cardId: 3, question: "q", answer: "a", css: "", deckName: "D")], recorder: recorder)
+    model.begin(isEnabled: true, deck: "D", count: 1)
+    await model.waitForLoad()
+
+    model.startEditing()
+
+    #expect(!model.isEditing)
 }
 
 @Test("Editing cannot start outside a review")

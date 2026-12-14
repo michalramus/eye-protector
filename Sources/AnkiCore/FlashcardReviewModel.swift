@@ -90,6 +90,7 @@ public final class FlashcardReviewModel {
         case .showingQuestion(let card), .showingAnswer(let card): shownCard = card
         default: return
         }
+        guard shownCard.noteId != 0 else { return }
         editor = CardEditModel(
             cardId: shownCard.cardId,
             noteId: shownCard.noteId,
