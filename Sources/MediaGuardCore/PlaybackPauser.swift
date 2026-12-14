@@ -35,6 +35,17 @@ public struct PlaybackPauser: Sendable {
     /// How long after a failed check the key is tried once more.
     private let retryDelay: TimeInterval
     private let maxKeyCount = 2
+    /// The shield apps and system processes that may make sound without being media; see the README.
+    public static let ignoredBundleIDs: Set<String> = [
+        "com.michalramus.eyeprotector",
+        "com.michalramus.curfew",
+        "systemsoundserverd",
+        "com.apple.PowerChime",
+        "com.apple.accessibility.heard",
+        "com.apple.CoreSpeech",
+        "com.apple.audio.Core-Audio-Driver-Service.helper",
+    ]
+
     private var stage = Stage.idle
     /// This app's process, whose own sound never counts.
     private let ownPID: Int32?
@@ -62,7 +73,7 @@ public struct PlaybackPauser: Sendable {
         playing reportedProcesses: Set<PlayingProcess>, at now: Date, canPostKeys: Bool
     ) -> PlaybackPauserAction {
         guard canPostKeys else { return .none }
-        let playing = reportedProcesses.filter { $0.pid != ownPID }
+        let playing = reportedProcesses.filter { $0.pid != ownPID && !Self.ignoredBundleIDs.contains($0.bundleID) }
         switch stage {
         case .idle, .finished:
             return .none

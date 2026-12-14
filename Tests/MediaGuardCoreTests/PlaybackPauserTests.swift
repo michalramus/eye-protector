@@ -69,6 +69,19 @@ func ownPIDExcluded() {
     #expect(pauser.check(playing: [ownProcess], at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .none)
 }
 
+@Test("Sound from the shield apps and always-on system processes does not count")
+func ignoredBundleIDsExcluded() {
+    let ignoredProcesses: Set<PlayingProcess> = [
+        PlayingProcess(pid: 300, bundleID: "com.michalramus.curfew"),
+        PlayingProcess(pid: 301, bundleID: "com.michalramus.eyeprotector"),
+        PlayingProcess(pid: 302, bundleID: "systemsoundserverd"),
+        PlayingProcess(pid: 303, bundleID: "com.apple.accessibility.heard"),
+    ]
+    var pauser = PlaybackPauser()
+    pauser.begin(at: episodeStart)
+    #expect(pauser.check(playing: ignoredProcesses, at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .none)
+}
+
 @Test("Ending the episode stops keys; the next episode starts fresh")
 func endResetsEpisode() {
     var pauser = PlaybackPauser()
