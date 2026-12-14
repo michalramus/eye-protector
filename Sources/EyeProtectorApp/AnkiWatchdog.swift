@@ -87,7 +87,7 @@ final class AnkiWatchdog: @unchecked Sendable {
         NSRunningApplication.runningApplications(withBundleIdentifier: ankiBundleId).first
     }
 
-    /// Opens Anki hidden and without taking focus.
+    /// Opens Anki without taking focus.
     private static func launchAnki() async {
         guard let ankiUrl = NSWorkspace.shared.urlForApplication(withBundleIdentifier: ankiBundleId) else {
             logger.error("anki app not found")
@@ -95,7 +95,6 @@ final class AnkiWatchdog: @unchecked Sendable {
         }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false
-        configuration.hides = true
         configuration.addsToRecentItems = false
         do {
             _ = try await NSWorkspace.shared.openApplication(at: ankiUrl, configuration: configuration)
