@@ -47,6 +47,10 @@ public struct PlaybackPauser: Sendable {
         stage = .waiting(keyAllowedAt: now.addingTimeInterval(mediaRemoteGrace))
     }
 
+    public mutating func end() {
+        stage = .idle
+    }
+
     public mutating func check(playing: Set<PlayingProcess>, at now: Date, canPostKeys: Bool) -> PlaybackPauserAction {
         guard canPostKeys else { return .none }
         switch stage {
