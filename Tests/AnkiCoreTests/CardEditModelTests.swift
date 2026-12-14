@@ -115,6 +115,53 @@ func cancelSendsNothing() async {
     #expect(recorder.cancelCount == 1)
 }
 
+@Test("Requesting cancel without changes closes at once")
+@MainActor
+func requestCancelWithoutChangesCloses() async {
+    let recorder = Recorder()
+    let model = makeModel(recorder: recorder)
+    await model.load()
+
+    model.requestCancel()
+
+    #expect(recorder.cancelCount == 1)
+}
+
+@Test("Requesting cancel with unsaved changes asks first, the second request discards")
+@MainActor
+func requestCancelAsksBeforeDiscarding() async {
+    let recorder = Recorder()
+    let model = makeModel(recorder: recorder)
+    await model.load()
+    model.fields[0].text = "edited"
+
+    model.requestCancel()
+
+    #expect(model.isConfirmingDiscard)
+    #expect(recorder.cancelCount == 0)
+
+    model.requestCancel()
+
+    #expect(recorder.cancelCount == 1)
+    #expect(recorder.savedFields.isEmpty)
+}
+
+@Test("Typing after the discard question withdraws it")
+@MainActor
+func typingWithdrawsDiscardQuestion() async {
+    let recorder = Recorder()
+    let model = makeModel(recorder: recorder)
+    await model.load()
+    model.fields[0].text = "edited"
+    model.requestCancel()
+
+    model.fields[0].text = "edited more"
+
+    #expect(!model.isConfirmingDiscard)
+    model.requestCancel()
+    #expect(recorder.cancelCount == 0)
+}
+
 @Test("A load that finishes after cancel is ignored")
 @MainActor
 func lateLoadAfterCancelIsIgnored() async {

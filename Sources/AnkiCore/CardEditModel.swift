@@ -21,8 +21,14 @@ public final class CardEditModel {
     }
 
     public private(set) var phase: Phase = .loading
-    public var fields: [EditableField] = []
+    public var fields: [EditableField] = [] {
+        didSet { isConfirmingDiscard = false }
+    }
     public private(set) var errorMessage: String?
+    /// True after a first cancel request with unsaved changes; the next one discards them.
+    public private(set) var isConfirmingDiscard = false
+
+    public var hasUnsavedChanges: Bool { fields.contains { $0.text != $0.savedText } }
 
     private let cardId: Int
     private let noteId: Int
@@ -93,6 +99,15 @@ public final class CardEditModel {
         } catch {
             errorMessage = Self.makeMessage(for: error)
             phase = .editing
+        }
+    }
+
+    /// Cancels at once, or first asks to confirm when there are unsaved changes.
+    public func requestCancel() {
+        if hasUnsavedChanges && !isConfirmingDiscard && phase == .editing {
+            isConfirmingDiscard = true
+        } else {
+            cancel()
         }
     }
 
