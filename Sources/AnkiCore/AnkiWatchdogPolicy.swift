@@ -35,7 +35,7 @@ public struct AnkiWatchdogPolicy: Sendable {
     public init() {}
 
     public mutating func decide(_ observation: AnkiWatchdogObservation) -> AnkiWatchdogAction {
-        guard observation.isEnabled else { return .none }
+        guard observation.isEnabled, observation.isOverlayActive else { return .none }
         if !observation.isAnkiRunning { return .launch }
         return .none
     }

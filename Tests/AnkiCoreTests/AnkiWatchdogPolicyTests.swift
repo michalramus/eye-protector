@@ -40,3 +40,12 @@ func notRunningLaunches() {
 
     #expect(action == .launch)
 }
+
+@Test("No overlay up, such as during a session, does nothing")
+func inactiveOverlayDoesNothing() {
+    var policy = AnkiWatchdogPolicy()
+
+    let action = policy.decide(makeObservation(isOverlayActive: false, isAnkiRunning: false))
+
+    #expect(action == .none)
+}
