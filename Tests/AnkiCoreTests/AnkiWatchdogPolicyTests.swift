@@ -11,7 +11,8 @@ private func makeObservation(
     isAnkiRunning: Bool = true,
     ankiUptime: TimeInterval = 600,
     isPingOK: Bool = false,
-    secondsAfterStart: TimeInterval = 0
+    secondsAfterStart: TimeInterval = 0,
+    secondsSinceActivity: TimeInterval? = nil
 ) -> AnkiWatchdogObservation {
     AnkiWatchdogObservation(
         isEnabled: isEnabled,
@@ -19,7 +20,8 @@ private func makeObservation(
         isAnkiRunning: isAnkiRunning,
         ankiUptime: ankiUptime,
         isPingOK: isPingOK,
-        now: startTime.addingTimeInterval(secondsAfterStart)
+        now: startTime.addingTimeInterval(secondsAfterStart),
+        lastActivityTime: secondsSinceActivity.map { startTime.addingTimeInterval(secondsAfterStart - $0) }
     )
 }
 
@@ -63,15 +65,29 @@ func launchIsRateLimited() {
     #expect(lateAction == .launch)
 }
 
-@Test("Two failed pings restart Anki that has run for 60 s, one does not")
-func twoFailuresRestart() {
+@Test("Pings failing for 30 s restart Anki that has run for 60 s")
+func continuousFailuresRestart() {
     var policy = AnkiWatchdogPolicy()
 
     let firstAction = policy.decide(makeObservation(ankiUptime: 60))
-    let secondAction = policy.decide(makeObservation(ankiUptime: 65, secondsAfterStart: 5))
+    let earlyAction = policy.decide(makeObservation(ankiUptime: 89, secondsAfterStart: 29))
+    let lateAction = policy.decide(makeObservation(ankiUptime: 90, secondsAfterStart: 30))
 
     #expect(firstAction == .none)
-    #expect(secondAction == .restart)
+    #expect(earlyAction == .none)
+    #expect(lateAction == .restart)
+}
+
+@Test("No restart within 90 s of our own Anki activity")
+func activityBlocksRestart() {
+    var policy = AnkiWatchdogPolicy()
+
+    _ = policy.decide(makeObservation())
+    let busyAction = policy.decide(makeObservation(secondsAfterStart: 40, secondsSinceActivity: 89))
+    let quietAction = policy.decide(makeObservation(secondsAfterStart: 45, secondsSinceActivity: 90))
+
+    #expect(busyAction == .none)
+    #expect(quietAction == .restart)
 }
 
 @Test("A good ping resets the failure count")
@@ -79,8 +95,8 @@ func successResetsFailures() {
     var policy = AnkiWatchdogPolicy()
 
     _ = policy.decide(makeObservation())
-    let goodAction = policy.decide(makeObservation(isPingOK: true, secondsAfterStart: 5))
-    let failedAction = policy.decide(makeObservation(secondsAfterStart: 10))
+    let goodAction = policy.decide(makeObservation(isPingOK: true, secondsAfterStart: 20))
+    let failedAction = policy.decide(makeObservation(secondsAfterStart: 40))
 
     #expect(goodAction == .none)
     #expect(failedAction == .none)
@@ -91,7 +107,7 @@ func youngAnkiIsNotRestarted() {
     var policy = AnkiWatchdogPolicy()
 
     let actions = (0..<5).map {
-        policy.decide(makeObservation(ankiUptime: 59, secondsAfterStart: Double($0) * 5))
+        policy.decide(makeObservation(ankiUptime: 30 + Double($0) * 7, secondsAfterStart: Double($0) * 10))
     }
 
     #expect(actions.allSatisfy { $0 == .none })
@@ -102,11 +118,11 @@ func restartCooldown() {
     var policy = AnkiWatchdogPolicy()
 
     _ = policy.decide(makeObservation())
-    let restartAction = policy.decide(makeObservation(secondsAfterStart: 5))
+    let restartAction = policy.decide(makeObservation(secondsAfterStart: 30))
     // Anki relaunched: old enough again, still failing.
-    let afterFirstFailure = policy.decide(makeObservation(secondsAfterStart: 70))
-    let duringCooldown = policy.decide(makeObservation(secondsAfterStart: 75))
-    let afterCooldown = policy.decide(makeObservation(secondsAfterStart: 305))
+    let afterFirstFailure = policy.decide(makeObservation(secondsAfterStart: 100))
+    let duringCooldown = policy.decide(makeObservation(secondsAfterStart: 140))
+    let afterCooldown = policy.decide(makeObservation(secondsAfterStart: 330))
 
     #expect(restartAction == .restart)
     #expect(afterFirstFailure == .none)
@@ -119,9 +135,9 @@ func graceAppliesAfterRestart() {
     var policy = AnkiWatchdogPolicy()
 
     _ = policy.decide(makeObservation())
-    _ = policy.decide(makeObservation(secondsAfterStart: 5))
+    _ = policy.decide(makeObservation(secondsAfterStart: 30))
     let actions = (0..<4).map {
-        policy.decide(makeObservation(ankiUptime: Double($0) * 5, secondsAfterStart: 400 + Double($0) * 5))
+        policy.decide(makeObservation(ankiUptime: Double($0) * 10, secondsAfterStart: 400 + Double($0) * 10))
     }
 
     #expect(actions.allSatisfy { $0 == .none })
@@ -132,8 +148,8 @@ func failuresResetWhenInactive() {
     var policy = AnkiWatchdogPolicy()
 
     _ = policy.decide(makeObservation())
-    _ = policy.decide(makeObservation(isOverlayActive: false, secondsAfterStart: 5))
-    let action = policy.decide(makeObservation(secondsAfterStart: 10))
+    _ = policy.decide(makeObservation(isOverlayActive: false, secondsAfterStart: 20))
+    let action = policy.decide(makeObservation(secondsAfterStart: 40))
 
     #expect(action == .none)
 }
