@@ -148,3 +148,47 @@ public enum AnkiError: Error, Equatable, Sendable {
     /// The reply was not the expected JSON shape.
     case invalidResponse
 }
+
+extension AnkiConnectClient {
+    /// The note with its current raw field values.
+    public func fetchNote(noteId: Int) async throws -> AnkiNote {
+        let noteEntries: [LenientNote] = try await call("notesInfo", params: ["notes": [noteId]])
+        guard let note = noteEntries.first?.note else { throw AnkiError.invalidResponse }
+        return note
+    }
+
+    /// Replaces the given fields of the note; other fields stay as they are.
+    public func updateNoteFields(noteId: Int, fields: [String: String]) async throws {
+        try await callIgnoringResult(
+            "updateNoteFields",
+            params: ["note": ["id": noteId, "fields": fields] as [String: Any]],
+            timeout: Self.writeTimeout)
+    }
+
+    /// A note entry that is nil when it cannot be decoded, such as `{}` for a missing note.
+    private struct LenientNote: Decodable {
+        let note: AnkiNote?
+
+        private struct RawField: Decodable {
+            let value: String
+            let order: Int
+        }
+
+        private struct RawNote: Decodable {
+            let noteId: Int
+            let modelName: String
+            let fields: [String: RawField]
+        }
+
+        init(from decoder: Decoder) throws {
+            guard let rawNote = try? RawNote(from: decoder) else {
+                note = nil
+                return
+            }
+            let orderedFields = rawNote.fields
+                .sorted { ($0.value.order, $0.key) < ($1.value.order, $1.key) }
+                .map { AnkiNoteField(name: $0.key, value: $0.value.value) }
+            note = AnkiNote(noteId: rawNote.noteId, modelName: rawNote.modelName, fields: orderedFields)
+        }
+    }
+}
