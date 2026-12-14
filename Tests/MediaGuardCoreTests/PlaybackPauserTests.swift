@@ -1,0 +1,15 @@
+import Foundation
+import Testing
+
+@testable import MediaGuardCore
+
+private let episodeStart = Date(timeIntervalSince1970: 1000)
+private let browser = PlayingProcess(pid: 100, bundleID: "org.mozilla.firefox")
+
+@Test("Nothing playing sends no key")
+func nothingPlayingSendsNoKey() {
+    var pauser = PlaybackPauser()
+    pauser.begin(at: episodeStart)
+    let action = pauser.check(playing: [], at: episodeStart.addingTimeInterval(1), canPostKeys: true)
+    #expect(action == .none)
+}
