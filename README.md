@@ -61,12 +61,13 @@ this works while muted). If one is, it presses the system play/pause media key
 once. The key toggles, so it is pressed only when something plays, and the
 result is checked 1.5 s later:
 
-- the process stopped: done; if playback starts again later in the break, the
-  same steps run again
-- it still plays: one more press on a re-check at least 3 s later, then it
-  gives up for this break and leaves only the mute
 - a process that was quiet started playing (the key woke the wrong app): the
-  key is pressed once more to undo that, and it gives up for this break
+  key is pressed once more to undo that, and no more keys for this break
+- otherwise no second press, even if the output still runs: a browser can
+  keep reporting output for seconds after pausing, and another press would
+  start the video again. The key is pressed again only for a real restart:
+  output quiet for at least 3 s, then playing on two re-checks in a row
+  (about 6 s)
 
 Ignored as "playing": this app's own process, Eye Protector and Curfew, and a
 few system processes that make sound without being media
