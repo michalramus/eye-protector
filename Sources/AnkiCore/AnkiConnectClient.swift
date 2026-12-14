@@ -10,7 +10,7 @@ public struct AnkiConnectClient: Sendable {
     /// How long loading cards may take before the flow skips flashcards.
     public static let loadTimeout: Duration = .seconds(3)
     /// How long a watchdog ping may take.
-    public static let pingTimeout: Duration = .seconds(2)
+    public static let pingTimeout: Duration = .seconds(5)
     /// How long recording grades may take.
     public static let writeTimeout: Duration = .seconds(15)
     /// How long a sync may take.

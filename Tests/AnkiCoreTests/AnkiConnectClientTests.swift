@@ -253,7 +253,7 @@ func pingRequest() async throws {
     let request = parseJSON(try #require(transport.requestBodies.first))
     #expect(request["action"] as? String == "version")
     #expect(request["version"] as? Int == 6)
-    #expect(transport.requestTimeouts == [AnkiConnectClient.pingTimeout])
+    #expect(transport.requestTimeouts == [.seconds(5)])
 }
 
 @Test("ping fails when the transport fails")
