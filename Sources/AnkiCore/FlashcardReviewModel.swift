@@ -119,9 +119,10 @@ public final class FlashcardReviewModel {
         guard noteId != 0, let queuedCardIds = session?.getQueuedCardIds(forNoteId: noteId),
             !queuedCardIds.isEmpty
         else { return }
+        siblingRefreshTask?.cancel()
         siblingRefreshTask = Task { [reloadCard] in
             for queuedCardId in queuedCardIds {
-                guard let reloadedCard = try? await reloadCard(queuedCardId) else { continue }
+                guard let reloadedCard = try? await reloadCard(queuedCardId), !Task.isCancelled else { continue }
                 session?.replaceQueuedCard(with: reloadedCard)
             }
         }

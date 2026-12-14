@@ -133,6 +133,58 @@ func savedEditRefreshesSiblingCards() async {
         AnkiCard(cardId: 2, question: "fresh2", answer: "fresh", css: "", deckName: "D", noteId: 11)))
 }
 
+@Test("An older sibling refresh answering last does not overwrite the newer one")
+@MainActor
+func olderSiblingRefreshIsDropped() async {
+    let siblingCards = [
+        AnkiCard(cardId: 1, question: "q1", answer: "a1", css: "", deckName: "D", noteId: 11),
+        AnkiCard(cardId: 2, question: "q2", answer: "a2", css: "", deckName: "D", noteId: 11),
+    ]
+    let recorder = Recorder()
+    var isFirstRefreshReleased = false
+    let model = FlashcardReviewModel(
+        loadCards: { _, _ in siblingCards },
+        submitAnswer: { _ in },
+        syncAnki: {},
+        startSession: {},
+        fetchNote: { noteId in AnkiNote(noteId: noteId, modelName: "M", fields: [AnkiNoteField(name: "Front", value: "f")]) },
+        saveNoteFields: { _, _ in },
+        reloadCard: { cardId in
+            guard cardId == 2 else {
+                return AnkiCard(cardId: cardId, question: "q\(cardId)", answer: "a", css: "", deckName: "D", noteId: 11)
+            }
+            let refreshNumber = await MainActor.run { () -> Int in
+                recorder.loadCount += 1
+                return recorder.loadCount
+            }
+            if refreshNumber == 1 {
+                while await MainActor.run(body: { !isFirstRefreshReleased }) {
+                    try? await Task.sleep(for: .milliseconds(5))
+                }
+            }
+            return AnkiCard(
+                cardId: 2, question: refreshNumber == 1 ? "stale" : "fresh", answer: "a", css: "", deckName: "D", noteId: 11)
+        }
+    )
+    model.begin(isEnabled: true, deck: "D", count: 2)
+    await model.waitForLoad()
+    for editText in ["one", "two"] {
+        model.startEditing()
+        await model.editor?.load()
+        model.editor?.fields[0].text = editText
+        await model.editor?.save()
+    }
+    await model.waitForSiblingRefresh()
+
+    isFirstRefreshReleased = true
+    try? await Task.sleep(for: .milliseconds(100))
+
+    model.revealAnswer()
+    model.grade(ease: 3)
+    #expect(model.session?.state == .showingQuestion(
+        AnkiCard(cardId: 2, question: "fresh", answer: "a", css: "", deckName: "D", noteId: 11)))
+}
+
 @Test("A late save result does not close a newer editor")
 @MainActor
 func lateSaveDoesNotCloseNewerEditor() async {
