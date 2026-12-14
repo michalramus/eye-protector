@@ -21,3 +21,13 @@ func playingSendsKeyOnce() {
     #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .sendMediaKey)
     #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(1.5), canPostKeys: true) == .none)
 }
+
+@Test("Without permission to post events no key is sent")
+func noPermissionNoKey() {
+    var pauser = PlaybackPauser()
+    pauser.begin(at: episodeStart)
+    for second in 1...10 {
+        let action = pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(Double(second)), canPostKeys: false)
+        #expect(action == .none)
+    }
+}

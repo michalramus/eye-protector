@@ -27,7 +27,7 @@ public struct PlaybackPauser: Sendable {
     public mutating func begin(at now: Date) {}
 
     public mutating func check(playing: Set<PlayingProcess>, at now: Date, canPostKeys: Bool) -> PlaybackPauserAction {
-        guard !playing.isEmpty, !hasSentKey else { return .none }
+        guard canPostKeys, !playing.isEmpty, !hasSentKey else { return .none }
         hasSentKey = true
         return .sendMediaKey
     }
