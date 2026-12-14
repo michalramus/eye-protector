@@ -90,3 +90,12 @@ func readOnlyUnmutedUsesVolume() {
     #expect(record.hold("curfew", pid: 10, output: output) == [.pause, .setVolume(0)])
     #expect(record.release("curfew") == [.setVolume(0.5)])
 }
+
+@Test("Only the first holder sends media keys")
+func firstHolderSendsKeys() {
+    var record = MediaGuardRecord()
+    _ = record.hold("curfew", pid: 10, output: playing)
+    _ = record.hold("eye-protector", pid: 20, output: muted)
+    #expect(record.canSendKeys("curfew"))
+    #expect(!record.canSendKeys("eye-protector"))
+}
