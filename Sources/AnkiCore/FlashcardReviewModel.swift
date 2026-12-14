@@ -16,6 +16,8 @@ public final class FlashcardReviewModel {
     public private(set) var editor: CardEditModel?
     public var isEditing: Bool { editor != nil }
     private var totalCardCount = 0
+    private var editSerial = 0
+    private var siblingRefreshTask: Task<Void, Never>?
 
     /// "1/2" style position of the card being shown.
     public var progressText: String {
@@ -91,6 +93,8 @@ public final class FlashcardReviewModel {
         default: return
         }
         guard shownCard.noteId != 0 else { return }
+        editSerial += 1
+        let openedEditSerial = editSerial
         editor = CardEditModel(
             cardId: shownCard.cardId,
             noteId: shownCard.noteId,
@@ -99,10 +103,33 @@ public final class FlashcardReviewModel {
             reloadCard: reloadCard,
             onSaved: { [weak self] editedCard in
                 self?.session?.replaceCurrentCard(with: editedCard)
-                self?.editor = nil
+                self?.closeEditor(ifSerial: openedEditSerial)
+                self?.refreshQueuedCards(ofNoteId: editedCard.noteId)
             },
-            onCancelled: { [weak self] in self?.editor = nil }
+            onCancelled: { [weak self] in self?.closeEditor(ifSerial: openedEditSerial) }
         )
+    }
+
+    private func closeEditor(ifSerial closingEditSerial: Int) {
+        if editSerial == closingEditSerial { editor = nil }
+    }
+
+    /// Reloads the waiting cards of the edited note so they show the new text.
+    private func refreshQueuedCards(ofNoteId noteId: Int) {
+        guard noteId != 0, let queuedCardIds = session?.getQueuedCardIds(forNoteId: noteId),
+            !queuedCardIds.isEmpty
+        else { return }
+        siblingRefreshTask = Task { [reloadCard] in
+            for queuedCardId in queuedCardIds {
+                guard let reloadedCard = try? await reloadCard(queuedCardId) else { continue }
+                session?.replaceQueuedCard(with: reloadedCard)
+            }
+        }
+    }
+
+    /// Lets tests wait for the queued cards to refresh.
+    func waitForSiblingRefresh() async {
+        await siblingRefreshTask?.value
     }
 
     public func revealAnswer() {

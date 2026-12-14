@@ -96,6 +96,80 @@ func savedEditReplacesCard() async {
     #expect(model.progressText == "1/2")
 }
 
+@Test("A saved edit refreshes the queued cards of the same note only")
+@MainActor
+func savedEditRefreshesSiblingCards() async {
+    let recorder = Recorder()
+    let siblingCards = [
+        AnkiCard(cardId: 1, question: "q1", answer: "a1", css: "", deckName: "D", noteId: 11),
+        AnkiCard(cardId: 2, question: "q2", answer: "a2", css: "", deckName: "D", noteId: 11),
+        AnkiCard(cardId: 3, question: "q3", answer: "a3", css: "", deckName: "D", noteId: 12),
+    ]
+    let model = FlashcardReviewModel(
+        loadCards: { _, _ in siblingCards },
+        submitAnswer: { recorder.submittedAnswers.append($0) },
+        syncAnki: {},
+        startSession: {},
+        fetchNote: { noteId in AnkiNote(noteId: noteId, modelName: "M", fields: [AnkiNoteField(name: "Front", value: "f")]) },
+        saveNoteFields: { _, _ in },
+        reloadCard: { cardId in
+            await MainActor.run { recorder.loadRequests.append("reload\(cardId)") }
+            return AnkiCard(cardId: cardId, question: "fresh\(cardId)", answer: "fresh", css: "", deckName: "D", noteId: 11)
+        }
+    )
+    model.begin(isEnabled: true, deck: "D", count: 3)
+    await model.waitForLoad()
+    model.startEditing()
+    await model.editor?.load()
+    model.editor?.fields[0].text = "changed"
+
+    await model.editor?.save()
+    await model.waitForSiblingRefresh()
+
+    #expect(recorder.loadRequests == ["reload1", "reload2"])
+    model.revealAnswer()
+    model.grade(ease: 3)
+    #expect(model.session?.state == .showingQuestion(
+        AnkiCard(cardId: 2, question: "fresh2", answer: "fresh", css: "", deckName: "D", noteId: 11)))
+}
+
+@Test("A late save result does not close a newer editor")
+@MainActor
+func lateSaveDoesNotCloseNewerEditor() async {
+    var duringReload: (@MainActor () -> Void)?
+    let model = FlashcardReviewModel(
+        loadCards: { _, _ in sampleCards },
+        submitAnswer: { _ in },
+        syncAnki: {},
+        startSession: {},
+        fetchNote: { noteId in AnkiNote(noteId: noteId, modelName: "M", fields: [AnkiNoteField(name: "Front", value: "f")]) },
+        saveNoteFields: { _, _ in },
+        reloadCard: { _ in
+            await MainActor.run { duringReload?() }
+            return editedCard
+        }
+    )
+    model.begin(isEnabled: true, deck: "D", count: 2)
+    await model.waitForLoad()
+    model.startEditing()
+    let firstEditor = model.editor
+    await firstEditor?.load()
+    firstEditor?.fields[0].text = "changed"
+    var secondEditor: CardEditModel?
+    duringReload = {
+        firstEditor?.cancel()
+        model.startEditing()
+        secondEditor = model.editor
+    }
+
+    await firstEditor?.save()
+
+    #expect(secondEditor != nil)
+    #expect(secondEditor !== firstEditor)
+    #expect(model.editor === secondEditor)
+    #expect(model.session?.state == .showingQuestion(editedCard))
+}
+
 @Test("Cancelling an edit keeps the card as it was")
 @MainActor
 func cancelledEditKeepsCard() async {
