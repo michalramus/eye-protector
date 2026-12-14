@@ -18,7 +18,8 @@ public final class MediaGuard {
         self.worker = worker
         recheckTimer = DispatchSource.makeTimerSource(queue: worker.queue)
         recheckTimer.schedule(deadline: .now() + recheckInterval, repeating: recheckInterval)
-        recheckTimer.setEventHandler { worker.recheck() }
+        // Sendable so the handler is not main-actor isolated; it runs on the worker queue.
+        recheckTimer.setEventHandler { @Sendable in worker.recheck() }
         recheckTimer.resume()
     }
 
