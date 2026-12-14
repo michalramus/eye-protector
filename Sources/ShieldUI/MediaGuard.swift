@@ -100,8 +100,9 @@ private final class MediaGuardWorker: @unchecked Sendable {
     }
 
     /// Presses play/pause when a media app still plays behind the shield; true when it pressed.
+    /// Only the holder named key sender in the shared record presses, so two apps never toggle twice.
     private func checkPlayback() -> Bool {
-        guard playbackPauser.isCheckDue(at: Date()) else { return false }
+        guard playbackPauser.isCheckDue(at: Date()), store.readRecord().canSendKeys(holder) else { return false }
         let action = playbackPauser.check(playing: AudioProcesses.readPlaying(), at: Date(), canPostKeys: canPostKeys)
         guard action == .sendMediaKey else { return false }
         NSLog("media guard: a media app still plays, pressing play/pause")
