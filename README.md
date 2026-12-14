@@ -108,6 +108,26 @@ session starts as usual. If only the pictures are not loaded by then, the
 cards show without them. Errors sending grades are only logged. Other displays
 show a hint while the review runs on the main one.
 
+### Anki watchdog
+
+With flashcards on, Eye Protector keeps Anki and AnkiConnect up while the
+overlay shows a Break or the "Start session" screen (never during a Session).
+It pings AnkiConnect (5 s timeout) off the main thread: every 5 s while Anki
+is not known to be healthy, every 30 s after a good ping.
+
+- Anki not running: it is launched without taking focus. At most once per 60 s;
+  if launching fails, the wait doubles up to 30 min.
+- Anki running for at least 60 s and pings failing for 30 s straight (for
+  example the add-on did not load): Anki is restarted, unless this app sent
+  Anki a grade or sync in the last 90 s. Quit is graceful so Anki saves; if it
+  has not exited after 120 s it is force-killed. Then it is launched again. At
+  most one restart per 5 min, and after 2 restarts in a row that did not bring
+  AnkiConnect back it stops restarting until a ping succeeds.
+- A good ping resets the failure state. Decisions are logged under subsystem
+  `eye-protector`, category `anki`.
+
+A restart closes an open Anki window.
+
 ## Skipping and quitting
 
 Both show a hundred random alphanumeric characters that must be retyped

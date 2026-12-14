@@ -16,8 +16,10 @@ final class CycleController {
     private let hud = WarningHUD()
     private let nets: SafetyNets
     private let mediaGuard = MediaGuard(holder: "eye-protector")
+    private let ankiWatchdog = AnkiWatchdog(client: CycleController.ankiClient, activity: CycleController.ankiActivity)
 
     private nonisolated static let logger = Logger(subsystem: "eye-protector", category: "anki")
+    private static let ankiActivity = AnkiActivity()
     private static let ankiClient = AnkiConnectClient(transport: URLSessionAnkiTransport())
 
     private var ticker: Timer?
@@ -46,7 +48,7 @@ final class CycleController {
         )
 
         let ankiClient = Self.ankiClient
-        let ankiQueue = AnkiWriteQueue(client: ankiClient) { failure in
+        let ankiQueue = AnkiWriteQueue(client: ankiClient, activity: Self.ankiActivity) { failure in
             Self.logger.error("Anki write failed: \(String(describing: failure))")
         }
         let review = FlashcardReviewModel(
@@ -106,6 +108,7 @@ final class CycleController {
         }
         refreshOverlayPhase()
         updateMediaGuard()
+        updateAnkiWatchdog()
         updateDeadMansSwitch()
         onChange()
     }
@@ -119,6 +122,16 @@ final class CycleController {
     private func updateMediaGuard() {
         let isBreak = if case .break = engine.state { true } else { false }
         mediaGuard.setShieldUp(isBreak)
+    }
+
+    /// Watches Anki while the overlay is up in Break or Idle, not during a Session.
+    private func updateAnkiWatchdog() {
+        let isOverlayActive =
+            switch engine.state {
+            case .idle, .break: true
+            case .warning, .session: false
+            }
+        ankiWatchdog.update(isEnabled: engine.config.ankiEnabled, isOverlayActive: isOverlayActive)
     }
 
     private func apply(_ effect: CycleEffect) {
@@ -216,6 +229,7 @@ final class CycleController {
         lockout.engage()
         refreshOverlayPhase()
         updateMediaGuard()
+        updateAnkiWatchdog()
         onChange()
     }
 
