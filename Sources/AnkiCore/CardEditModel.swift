@@ -9,6 +9,7 @@ public final class CardEditModel {
         case loadFailed
         case editing
         case saving
+        case reloading
         case closed
     }
 
@@ -93,10 +94,13 @@ public final class CardEditModel {
                 }
                 hasSavedFields = true
             }
+            phase = .reloading
             let savedCard = try await reloadCard(cardId)
+            // A cancel during the reload already closed the editor; the card still refreshes.
             phase = .closed
             onSaved(savedCard)
         } catch {
+            guard phase != .closed else { return }
             errorMessage = Self.makeMessage(for: error)
             phase = .editing
         }

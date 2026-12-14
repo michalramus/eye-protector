@@ -252,6 +252,36 @@ func failedReloadRetriesReloadOnly() async {
     #expect(recorder.savedCards == [reloadedCard])
 }
 
+@Test("Cancel while the saved card reloads closes at once and the card still refreshes")
+@MainActor
+func cancelDuringReloadStillDeliversCard() async {
+    let recorder = Recorder()
+    let model = makeModel(recorder: recorder)
+    await model.load()
+    model.fields[0].text = "edited"
+    recorder.duringReload = { model.cancel() }
+
+    await model.save()
+
+    #expect(recorder.cancelCount == 1)
+    #expect(recorder.savedCards == [reloadedCard])
+}
+
+@Test("Cancel during the field update itself is ignored")
+@MainActor
+func cancelDuringUpdateIsIgnored() async {
+    let recorder = Recorder()
+    let model = makeModel(recorder: recorder)
+    await model.load()
+    model.fields[0].text = "edited"
+    recorder.duringSave = { model.cancel() }
+
+    await model.save()
+
+    #expect(recorder.cancelCount == 0)
+    #expect(recorder.savedCards == [reloadedCard])
+}
+
 @Test("Text typed while saving is not marked as saved, so a retry still sends it")
 @MainActor
 func editDuringSaveSurvivesFailedReload() async {

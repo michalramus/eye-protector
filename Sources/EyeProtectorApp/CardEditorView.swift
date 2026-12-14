@@ -24,7 +24,7 @@ struct CardEditorView: View {
                 ProgressView()
             case .loadFailed:
                 Button("Retry") { Task { await editor.load() } }
-            case .editing, .saving, .closed:
+            case .editing, .saving, .reloading, .closed:
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         ForEach($editor.fields) { $field in
