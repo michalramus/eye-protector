@@ -5,72 +5,105 @@ import Testing
 
 private let episodeStart = Date(timeIntervalSince1970: 1000)
 private let browser = PlayingProcess(pid: 100, bundleID: "org.mozilla.firefox")
+private let music = PlayingProcess(pid: 200, bundleID: "com.spotify.client")
+
+/// Feeds the pauser one check per entry, at that many seconds after `episodeStart`.
+private func runChecks(
+    _ pauser: inout PlaybackPauser, _ timeline: [(Double, Set<PlayingProcess>)], canPostKeys: Bool = true
+) -> [PlaybackPauserAction] {
+    timeline.map { second, playingProcesses in
+        pauser.check(playing: playingProcesses, at: episodeStart.addingTimeInterval(second), canPostKeys: canPostKeys)
+    }
+}
+
+/// A pauser that has just pressed the key at 4 s for the browser.
+private func makePauserAfterKey() -> PlaybackPauser {
+    var pauser = PlaybackPauser()
+    pauser.begin(at: episodeStart)
+    let actions = runChecks(&pauser, [(1, [browser]), (4, [browser])])
+    #expect(actions == [.none, .sendMediaKey])
+    return pauser
+}
+
+@Test("Output seen once, or with a quiet check between, gets no key")
+func briefOutputGetsNoKey() {
+    var pauser = PlaybackPauser()
+    pauser.begin(at: episodeStart)
+    let actions = runChecks(&pauser, [(1, [browser]), (2.5, []), (4, [browser]), (5.5, [browser])])
+    #expect(actions == [.none, .none, .none, .none])
+}
+
+@Test("Output on two checks in a row spanning 3 s gets the key")
+func steadyOutputGetsKey() {
+    var pauser = PlaybackPauser()
+    pauser.begin(at: episodeStart)
+    let actions = runChecks(&pauser, [(1, [browser]), (2.5, [browser]), (4, [browser])])
+    #expect(actions == [.none, .none, .sendMediaKey])
+}
 
 @Test("Nothing playing sends no key")
 func nothingPlayingSendsNoKey() {
     var pauser = PlaybackPauser()
     pauser.begin(at: episodeStart)
-    let action = pauser.check(playing: [], at: episodeStart.addingTimeInterval(1), canPostKeys: true)
-    #expect(action == .none)
-}
-
-@Test("Something playing sends the key once")
-func playingSendsKeyOnce() {
-    var pauser = PlaybackPauser()
-    pauser.begin(at: episodeStart)
-    #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .sendMediaKey)
-    #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(1.5), canPostKeys: true) == .none)
+    #expect(runChecks(&pauser, [(1, []), (4, []), (7, [])]) == [.none, .none, .none])
 }
 
 @Test("Without permission to post events no key is sent")
 func noPermissionNoKey() {
     var pauser = PlaybackPauser()
     pauser.begin(at: episodeStart)
-    for second in 1...10 {
-        let action = pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(Double(second)), canPostKeys: false)
-        #expect(action == .none)
-    }
+    let timeline = (1...10).map { (Double($0), Set([browser])) }
+    #expect(runChecks(&pauser, timeline, canPostKeys: false).allSatisfy { $0 == .none })
 }
 
-@Test("The key waits a second after the shield comes up, for the MediaRemote pause")
-func keyWaitsForMediaRemotePause() {
+@Test("Output before the MediaRemote pause had its second does not count")
+func outputBeforeGraceDoesNotCount() {
     var pauser = PlaybackPauser()
     pauser.begin(at: episodeStart)
-    #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(0.5), canPostKeys: true) == .none)
-    #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .sendMediaKey)
+    let actions = runChecks(&pauser, [(0.5, [browser]), (3.5, [browser]), (6.5, [browser])])
+    #expect(actions == [.none, .none, .sendMediaKey])
 }
 
 @Test("Playback that stopped after the key gets no more keys")
 func stoppedAfterKeyIsDone() {
-    var pauser = PlaybackPauser()
-    pauser.begin(at: episodeStart)
-    #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .sendMediaKey)
-    for second in 3...20 {
-        let action = pauser.check(playing: [], at: episodeStart.addingTimeInterval(Double(second)), canPostKeys: true)
-        #expect(action == .none)
-    }
-}
-
-@Test("After a pause that worked, only a steady restart after a quiet gap gets the key")
-func restartedPlaybackPausedAgain() {
-    var pauser = PlaybackPauser()
-    pauser.begin(at: episodeStart)
-    let timeline = [(1, true), (2.5, false), (3, true), (4.5, true), (5, false), (8, false), (11, true), (14, true)]
-    let actions = timeline.map { second, isBrowserPlaying in
-        pauser.check(
-            playing: isBrowserPlaying ? [browser] : [], at: episodeStart.addingTimeInterval(second), canPostKeys: true)
-    }
-    #expect(actions == [.sendMediaKey, .none, .none, .none, .none, .none, .none, .sendMediaKey])
+    var pauser = makePauserAfterKey()
+    let timeline = (6...25).map { (Double($0), Set<PlayingProcess>()) }
+    #expect(runChecks(&pauser, timeline).allSatisfy { $0 == .none })
 }
 
 @Test("Output still running after the key gets no second key")
 func stillPlayingGetsNoSecondKey() {
-    var pauser = PlaybackPauser()
-    pauser.begin(at: episodeStart)
-    let actions = [1, 2.5, 4, 5.5, 7, 10, 13].map {
-        pauser.check(playing: [browser], at: episodeStart.addingTimeInterval($0), canPostKeys: true)
-    }
-    #expect(actions == [.sendMediaKey, .none, .none, .none, .none, .none, .none])
+    var pauser = makePauserAfterKey()
+    let timeline = [5.5, 7, 8.5, 10, 13, 16].map { ($0, Set([browser])) }
+    #expect(runChecks(&pauser, timeline).allSatisfy { $0 == .none })
+}
+
+@Test("After a pause that worked, only a steady restart after a quiet gap gets the key")
+func restartedPlaybackPausedAgain() {
+    var pauser = makePauserAfterKey()
+    let timeline: [(Double, Set<PlayingProcess>)] = [
+        (5.5, []), (6, [browser]), (7.5, [browser]), (8, []), (11, []), (14, [browser]), (17, [browser]),
+    ]
+    #expect(runChecks(&pauser, timeline) == [.none, .none, .none, .none, .none, .none, .sendMediaKey])
+}
+
+@Test("Output that went quiet for 3 s, then plays steadily for 3 s, gets the key again")
+func genuineRestartAfterQuietGetsKey() {
+    var pauser = makePauserAfterKey()
+    let timeline: [(Double, Set<PlayingProcess>)] = [
+        (5.5, [browser]), (7, []), (10, []), (13, [browser]), (16, [browser]),
+    ]
+    #expect(runChecks(&pauser, timeline) == [.none, .none, .none, .none, .sendMediaKey])
+}
+
+@Test("A short quiet gap or a single playing check after the key gets no key")
+func shortQuietOrSinglePlayingCheckGetsNoKey() {
+    var pauser = makePauserAfterKey()
+    let timeline: [(Double, Set<PlayingProcess>)] = [
+        (5.5, [browser]), (7, []), (8, [browser]), (9, [browser]), (11, [browser]),
+        (12, []), (15, []), (16, [browser]), (17, []), (18, [browser]),
+    ]
+    #expect(runChecks(&pauser, timeline).allSatisfy { $0 == .none })
 }
 
 @Test("Sound from apps that are not media apps does not count")
@@ -83,16 +116,15 @@ func nonMediaAppsDoNotCount() {
     ]
     var pauser = PlaybackPauser()
     pauser.begin(at: episodeStart)
-    #expect(pauser.check(playing: nonMediaProcesses, at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .none)
+    let actions = runChecks(&pauser, [(1, nonMediaProcesses), (4, nonMediaProcesses), (7, nonMediaProcesses)])
+    #expect(actions == [.none, .none, .none])
 }
 
 @Test("A notification sound after the key is no reason to undo it")
 func nonMediaSoundAfterKeyIsNotUndone() {
     let notification = PlayingProcess(pid: 400, bundleID: "com.apple.mail")
-    var pauser = PlaybackPauser()
-    pauser.begin(at: episodeStart)
-    #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .sendMediaKey)
-    #expect(pauser.check(playing: [notification], at: episodeStart.addingTimeInterval(2.5), canPostKeys: true) == .none)
+    var pauser = makePauserAfterKey()
+    #expect(runChecks(&pauser, [(5.5, [notification])]) == [.none])
 }
 
 @Test("Media apps count by exact bundle id or as a helper under it")
@@ -106,51 +138,17 @@ func mediaAppsMatchByBundleID() {
 
 @Test("Ending the episode stops keys; the next episode starts fresh")
 func endResetsEpisode() {
-    var pauser = PlaybackPauser()
-    pauser.begin(at: episodeStart)
-    #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .sendMediaKey)
+    var pauser = makePauserAfterKey()
     pauser.end()
-    #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(5), canPostKeys: true) == .none)
-    let nextStart = episodeStart.addingTimeInterval(100)
-    pauser.begin(at: nextStart)
-    #expect(pauser.check(playing: [browser], at: nextStart.addingTimeInterval(1), canPostKeys: true) == .sendMediaKey)
+    #expect(runChecks(&pauser, [(5.5, [browser]), (20, [browser])]) == [.none, .none])
+    pauser.begin(at: episodeStart.addingTimeInterval(100))
+    #expect(runChecks(&pauser, [(101, [browser]), (104, [browser])]) == [.none, .sendMediaKey])
 }
 
-@Test("Output that went quiet for 3 s, then plays on two checks in a row, gets the key again")
-func genuineRestartAfterQuietGetsKey() {
-    var pauser = PlaybackPauser()
-    pauser.begin(at: episodeStart)
-    let actions = [(1, true), (2.5, true), (4, false), (7, false), (10, true), (13, true)].map { second, isBrowserPlaying in
-        pauser.check(
-            playing: isBrowserPlaying ? [browser] : [], at: episodeStart.addingTimeInterval(second), canPostKeys: true)
-    }
-    #expect(actions == [.sendMediaKey, .none, .none, .none, .none, .sendMediaKey])
-}
-
-@Test("A short quiet gap or a single playing check after the key gets no key")
-func shortQuietOrSinglePlayingCheckGetsNoKey() {
-    var pauser = PlaybackPauser()
-    pauser.begin(at: episodeStart)
-    let timeline = [
-        (1, true), (2.5, true), (4, false), (5, true), (6, true), (7, true),
-        (8, false), (11, false), (12, true), (13, false), (14, true),
-    ]
-    let actions = timeline.map { second, isBrowserPlaying in
-        pauser.check(
-            playing: isBrowserPlaying ? [browser] : [], at: episodeStart.addingTimeInterval(second), canPostKeys: true)
-    }
-    #expect(actions == [.sendMediaKey] + Array(repeating: .none, count: timeline.count - 1))
-}
-
-@Test("A process that starts playing after the key gets the key again to undo it, then give up")
+@Test("A media app that starts playing after the key gets the key again to undo it, then no more keys")
 func newPlaybackAfterKeyIsUndone() {
-    let music = PlayingProcess(pid: 200, bundleID: "com.spotify.client")
-    var pauser = PlaybackPauser()
-    pauser.begin(at: episodeStart)
-    #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .sendMediaKey)
-    #expect(pauser.check(playing: [browser, music], at: episodeStart.addingTimeInterval(2.5), canPostKeys: true) == .sendMediaKey)
-    for second in 4...20 {
-        let action = pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(Double(second)), canPostKeys: true)
-        #expect(action == .none)
-    }
+    var pauser = makePauserAfterKey()
+    #expect(runChecks(&pauser, [(5.5, [browser, music])]) == [.sendMediaKey])
+    let timeline: [(Double, Set<PlayingProcess>)] = [(7, []), (10, []), (13, [browser]), (16, [browser]), (19, [browser])]
+    #expect(runChecks(&pauser, timeline).allSatisfy { $0 == .none })
 }

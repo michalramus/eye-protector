@@ -21,22 +21,22 @@ public enum PlaybackPauserAction: Equatable, Sendable {
 public struct PlaybackPauser: Sendable {
     private enum Stage: Sendable {
         case idle
-        case waiting(keyAllowedAt: Date)
+        case waiting(keyAllowedAt: Date, playingSince: Date?)
         case verifying(verifyAt: Date, playingAtKey: Set<PlayingProcess>)
         /// Output kept running after the key; a browser may do that for a while after pausing.
         /// Only a quiet stretch followed by steady playing counts as a new start.
-        case watching(quietSince: Date?, isRestartArmed: Bool, playingCheckCount: Int)
+        case watching(quietSince: Date?, isRestartArmed: Bool, playingSince: Date?)
         case gaveUp
     }
 
-    /// How long the MediaRemote pause gets before the key is tried.
+    /// How long the MediaRemote pause gets before output starts to count.
     private let mediaRemoteGrace: TimeInterval
     /// How long after a key the output is checked again.
     private let verifyDelay: TimeInterval
     /// How long output must stay quiet before playing again counts as a new start.
     private let restartQuietTime: TimeInterval = 3
-    /// How many checks in a row must see playing before a new start gets the key.
-    private let restartPlayingCheckCount = 2
+    /// How long checks in a row must see output before it gets the key.
+    private let steadyPlayingTime: TimeInterval = 3
     /// Browser, music and video apps whose sound counts as playing; see the README.
     public static let mediaBundleIDs: Set<String> = [
         "org.mozilla.firefox",
@@ -70,7 +70,7 @@ public struct PlaybackPauser: Sendable {
     }
 
     public mutating func begin(at now: Date) {
-        stage = .waiting(keyAllowedAt: now.addingTimeInterval(mediaRemoteGrace))
+        stage = .waiting(keyAllowedAt: now.addingTimeInterval(mediaRemoteGrace), playingSince: nil)
     }
 
     public mutating func end() {
@@ -86,26 +86,36 @@ public struct PlaybackPauser: Sendable {
         switch stage {
         case .idle, .gaveUp:
             return .none
-        case .watching(let quietSince, let isRestartArmed, let playingCheckCount):
+        case .watching(let quietSince, let isRestartArmed, let playingSince):
             guard !playing.isEmpty else {
                 let quietStart = quietSince ?? now
                 stage = .watching(
                     quietSince: quietStart,
                     isRestartArmed: now.timeIntervalSince(quietStart) >= restartQuietTime,
-                    playingCheckCount: 0)
+                    playingSince: nil)
                 return .none
             }
             guard isRestartArmed else {
-                stage = .watching(quietSince: nil, isRestartArmed: false, playingCheckCount: 0)
+                stage = .watching(quietSince: nil, isRestartArmed: false, playingSince: nil)
                 return .none
             }
-            guard playingCheckCount + 1 >= restartPlayingCheckCount else {
-                stage = .watching(quietSince: nil, isRestartArmed: true, playingCheckCount: playingCheckCount + 1)
+            let playingStart = playingSince ?? now
+            guard now.timeIntervalSince(playingStart) >= steadyPlayingTime else {
+                stage = .watching(quietSince: nil, isRestartArmed: true, playingSince: playingStart)
                 return .none
             }
             return sendKey(playing: playing, at: now)
-        case .waiting(let keyAllowedAt):
-            guard now >= keyAllowedAt, !playing.isEmpty else { return .none }
+        case .waiting(let keyAllowedAt, let playingSince):
+            guard now >= keyAllowedAt else { return .none }
+            guard !playing.isEmpty else {
+                stage = .waiting(keyAllowedAt: keyAllowedAt, playingSince: nil)
+                return .none
+            }
+            let playingStart = playingSince ?? now
+            guard now.timeIntervalSince(playingStart) >= steadyPlayingTime else {
+                stage = .waiting(keyAllowedAt: keyAllowedAt, playingSince: playingStart)
+                return .none
+            }
             return sendKey(playing: playing, at: now)
         case .verifying(let verifyAt, let playingAtKey):
             guard now >= verifyAt else { return .none }
@@ -114,7 +124,7 @@ public struct PlaybackPauser: Sendable {
                 stage = .gaveUp
                 return .sendMediaKey
             }
-            stage = .watching(quietSince: playing.isEmpty ? now : nil, isRestartArmed: false, playingCheckCount: 0)
+            stage = .watching(quietSince: playing.isEmpty ? now : nil, isRestartArmed: false, playingSince: nil)
             return .none
         }
     }
