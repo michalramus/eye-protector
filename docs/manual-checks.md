@@ -107,6 +107,12 @@ shut down. All three are deliberate — ADR 0004.
 - [ ] Double-clicking Start while loading does not start twice
 - [ ] Two displays: review only on the main display
 - [ ] Anki not responding: the UI stays responsive, no watchdog kill
+- [ ] Edit (E) on question and on answer: editor lists the note's fields in Anki's order with raw HTML, monospaced; typing space, 1-4 and e only types
+- [ ] Paste (Cmd+V) works in a field; quotes and dashes are not turned into smart ones
+- [ ] Cmd+Return and Cmd+S save; the same card shows again on the same side with the new text, picture still shows, progress unchanged, no grade sent
+- [ ] Esc and Cancel close the editor without changes; Anki's note is unchanged
+- [ ] Quit Anki, then Save: orange error in the editor, text kept; restart Anki, Save again works
+- [ ] Edit an Anki field and check in Anki's browser that only that field changed
 - [ ] Other display during loading or review: hint text, Start, Settings and Quit disabled; clicking it does not break Space/1-4 on the main display
 
 ## Sound during a break
