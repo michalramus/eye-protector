@@ -73,3 +73,26 @@ func twoFailuresRestart() {
     #expect(firstAction == .none)
     #expect(secondAction == .restart)
 }
+
+@Test("A good ping resets the failure count")
+func successResetsFailures() {
+    var policy = AnkiWatchdogPolicy()
+
+    _ = policy.decide(makeObservation())
+    let goodAction = policy.decide(makeObservation(isPingOK: true, secondsAfterStart: 5))
+    let failedAction = policy.decide(makeObservation(secondsAfterStart: 10))
+
+    #expect(goodAction == .none)
+    #expect(failedAction == .none)
+}
+
+@Test("Failures with Anki younger than 60 s do not restart it, even many")
+func youngAnkiIsNotRestarted() {
+    var policy = AnkiWatchdogPolicy()
+
+    let actions = (0..<5).map {
+        policy.decide(makeObservation(ankiUptime: 59, secondsAfterStart: Double($0) * 5))
+    }
+
+    #expect(actions.allSatisfy { $0 == .none })
+}

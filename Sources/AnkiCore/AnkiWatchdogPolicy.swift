@@ -54,6 +54,10 @@ public struct AnkiWatchdogPolicy: Sendable {
             lastLaunchTime = observation.now
             return .launch
         }
+        if observation.isPingOK {
+            failedPingCount = 0
+            return .none
+        }
         failedPingCount += 1
         if failedPingCount >= Self.failureLimit, observation.ankiUptime >= Self.startupGrace {
             return .restart
