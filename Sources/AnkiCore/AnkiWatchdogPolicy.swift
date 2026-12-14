@@ -36,7 +36,9 @@ public enum AnkiWatchdogAction: Equatable, Sendable {
 /// Decides when to launch or restart Anki so AnkiConnect is up.
 public struct AnkiWatchdogPolicy: Sendable {
     /// Least time between two launches.
-    public static let launchInterval: TimeInterval = 60
+    public static let baseLaunchInterval: TimeInterval = 60
+    /// Longest wait after launches keep failing.
+    public static let maxLaunchInterval: TimeInterval = 1800
 
     /// How long pings must fail without a break before Anki counts as stuck.
     public static let failureDuration: TimeInterval = 30
@@ -53,6 +55,7 @@ public struct AnkiWatchdogPolicy: Sendable {
     /// Restarts in a row that did not bring a good ping back.
     public static let restartAttemptLimit = 2
 
+    private var launchFailureCount = 0
     private var failingSinceTime: Date?
     private var uselessRestartCount = 0
 
@@ -61,6 +64,21 @@ public struct AnkiWatchdogPolicy: Sendable {
 
     public init() {}
 
+    /// Least time before the next launch; grows while launches fail.
+    public var launchInterval: TimeInterval {
+        min(Self.baseLaunchInterval * pow(2, Double(launchFailureCount)), Self.maxLaunchInterval)
+    }
+
+    /// Call when a launch the policy asked for did not work.
+    public mutating func recordLaunchFailure() {
+        launchFailureCount = min(launchFailureCount + 1, 20)
+    }
+
+    /// Call when a launch the policy asked for worked.
+    public mutating func recordLaunchSuccess() {
+        launchFailureCount = 0
+    }
+
     public mutating func decide(_ observation: AnkiWatchdogObservation) -> AnkiWatchdogAction {
         guard observation.isEnabled, observation.isOverlayActive else {
             failingSinceTime = nil
@@ -68,7 +86,7 @@ public struct AnkiWatchdogPolicy: Sendable {
         }
         if !observation.isAnkiRunning {
             failingSinceTime = nil
-            if let lastLaunchTime, observation.now.timeIntervalSince(lastLaunchTime) < Self.launchInterval {
+            if let lastLaunchTime, observation.now.timeIntervalSince(lastLaunchTime) < launchInterval {
                 return .none
             }
             lastLaunchTime = observation.now

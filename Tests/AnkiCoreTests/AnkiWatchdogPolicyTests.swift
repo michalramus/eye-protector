@@ -176,3 +176,25 @@ func givesUpAfterTwoUselessRestarts() {
     #expect(!policy.isGivingUp)
     #expect(afterRecovery == .restart)
 }
+
+@Test("Failed launches back off 120 s, 240 s, up to 30 min; a good launch resets")
+func launchFailureBacksOff() {
+    var policy = AnkiWatchdogPolicy()
+    func launchAction(at seconds: TimeInterval) -> AnkiWatchdogAction {
+        policy.decide(makeObservation(isAnkiRunning: false, secondsAfterStart: seconds))
+    }
+
+    #expect(launchAction(at: 0) == .launch)
+    policy.recordLaunchFailure()
+    #expect(policy.launchInterval == 120)
+    #expect(launchAction(at: 119) == .none)
+    #expect(launchAction(at: 120) == .launch)
+    policy.recordLaunchFailure()
+    #expect(policy.launchInterval == 240)
+    #expect(launchAction(at: 359) == .none)
+    #expect(launchAction(at: 360) == .launch)
+    for _ in 0..<10 { policy.recordLaunchFailure() }
+    #expect(policy.launchInterval == 1800)
+    policy.recordLaunchSuccess()
+    #expect(policy.launchInterval == 60)
+}
