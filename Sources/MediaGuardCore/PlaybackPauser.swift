@@ -30,7 +30,7 @@ public struct PlaybackPauser: Sendable {
     /// Output may keep running after the key; a browser may do that for a while after pausing.
     private struct AfterKey: Sendable {
         var keySentAt: Date
-        var playingAtKey: Set<PlayingProcess>
+        var mediaAppsAtKey: Set<String>
         var quietSince: Date?
         /// True once output was quiet long enough that playing again counts as a new start.
         var isRestartArmed = false
@@ -66,8 +66,18 @@ public struct PlaybackPauser: Sendable {
 
     /// True for a bundle id on the media lists, or a helper of one of the families.
     public static func isMediaApp(_ bundleID: String) -> Bool {
-        if mediaBundleIDs.contains(bundleID) { return true }
-        return mediaBundleIDFamilies.contains { bundleID == $0 || bundleID.hasPrefix($0 + ".") }
+        getMediaAppID(bundleID) != nil
+    }
+
+    /// The media app a bundle id belongs to, with helpers named by their family; nil for other apps.
+    static func getMediaAppID(_ bundleID: String) -> String? {
+        if mediaBundleIDs.contains(bundleID) { return bundleID }
+        return mediaBundleIDFamilies.first { bundleID == $0 || bundleID.hasPrefix($0 + ".") }
+    }
+
+    /// The media apps behind the playing processes, so helper processes coming and going do not count.
+    private static func getMediaAppIDs(_ playingProcesses: Set<PlayingProcess>) -> Set<String> {
+        Set(playingProcesses.compactMap { getMediaAppID($0.bundleID) })
     }
 
     private var stage = Stage.idle
@@ -104,7 +114,8 @@ public struct PlaybackPauser: Sendable {
             return .none
         case .watching(var afterKey):
             // A media app that was quiet started soon after the key, so press again to stop it.
-            if now.timeIntervalSince(afterKey.keySentAt) <= undoWindow, !playingMediaProcesses.isSubset(of: afterKey.playingAtKey) {
+            let playingMediaApps = Self.getMediaAppIDs(playingMediaProcesses)
+            if now.timeIntervalSince(afterKey.keySentAt) <= undoWindow, !playingMediaApps.isSubset(of: afterKey.mediaAppsAtKey) {
                 guard canPostKeys() else { return .none }
                 stage = .gaveUp
                 return .sendMediaKey
@@ -149,7 +160,7 @@ public struct PlaybackPauser: Sendable {
         playingMediaProcesses: Set<PlayingProcess>, at now: Date, canPostKeys: () -> Bool
     ) -> PlaybackPauserAction {
         guard canPostKeys() else { return .none }
-        stage = .watching(AfterKey(keySentAt: now, playingAtKey: playingMediaProcesses))
+        stage = .watching(AfterKey(keySentAt: now, mediaAppsAtKey: Self.getMediaAppIDs(playingMediaProcesses)))
         return .sendMediaKey
     }
 }

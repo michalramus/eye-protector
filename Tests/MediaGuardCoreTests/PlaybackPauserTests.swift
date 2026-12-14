@@ -170,6 +170,17 @@ func endResetsEpisode() {
     #expect(runChecks(&pauser, [(101, [browser]), (104, [browser])]) == [.none, .sendMediaKey])
 }
 
+@Test("A new helper process of an app that was playing at the key is no reason to undo it")
+func helperChurnIsNotUndone() {
+    let chromeHelper = PlayingProcess(pid: 500, bundleID: "com.google.Chrome.helper")
+    let nextChromeHelper = PlayingProcess(pid: 501, bundleID: "com.google.Chrome.helper")
+    let chromeMain = PlayingProcess(pid: 502, bundleID: "com.google.Chrome")
+    var pauser = PlaybackPauser()
+    pauser.begin(at: episodeStart)
+    #expect(runChecks(&pauser, [(1, [chromeHelper]), (4, [chromeHelper])]) == [.none, .sendMediaKey])
+    #expect(runChecks(&pauser, [(5.5, [nextChromeHelper]), (8.5, [chromeMain])]) == [.none, .none])
+}
+
 @Test("A media app that starts slowly, within 10 s of the key, gets the undo key, then no more keys")
 func slowStartAfterKeyIsUndone() {
     var pauser = makePauserAfterKey()
