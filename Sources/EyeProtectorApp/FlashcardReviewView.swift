@@ -16,6 +16,14 @@ struct FlashcardReviewView: View {
     }
 
     var body: some View {
+        if let editor = model.editor {
+            CardEditorView(editor: editor)
+        } else {
+            reviewBody
+        }
+    }
+
+    private var reviewBody: some View {
         VStack(spacing: 20) {
             Text(model.progressText)
                 .font(.system(size: 14))
@@ -48,6 +56,13 @@ struct FlashcardReviewView: View {
                     .controlSize(.large)
                 case .finished:
                     EmptyView()
+                }
+                if state != .finished {
+                    Button("Edit (E)", action: model.startEditing)
+                        .buttonStyle(.plain)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.tertiary)
+                        .keyboardShortcut("e", modifiers: [])
                 }
             }
         }
