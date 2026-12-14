@@ -51,6 +51,17 @@ func stoppedAfterKeyIsDone() {
     }
 }
 
+@Test("Playback started again after a pause that worked is paused again")
+func restartedPlaybackPausedAgain() {
+    var pauser = PlaybackPauser()
+    pauser.begin(at: episodeStart)
+    let actions = [(1, true), (2.5, false), (3, true), (4.5, true)].map { second, isBrowserPlaying in
+        pauser.check(
+            playing: isBrowserPlaying ? [browser] : [], at: episodeStart.addingTimeInterval(second), canPostKeys: true)
+    }
+    #expect(actions == [.sendMediaKey, .none, .none, .sendMediaKey])
+}
+
 @Test("Still playing after the key: one retry on a later check, then give up")
 func stillPlayingRetriesOnceThenGivesUp() {
     var pauser = PlaybackPauser()

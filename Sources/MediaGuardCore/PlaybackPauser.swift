@@ -82,10 +82,7 @@ public struct PlaybackPauser: Sendable {
             return sendKey(playing: playing, at: now, keyCount: 1)
         case .awaitingRetry(let retryAt):
             guard now >= retryAt else { return .none }
-            guard !playing.isEmpty else {
-                stage = .finished
-                return .none
-            }
+            guard !playing.isEmpty else { return waitForNewPlayback(at: now) }
             return sendKey(playing: playing, at: now, keyCount: maxKeyCount)
         case .verifying(let verifyAt, let playingAtKey, let keyCount):
             guard now >= verifyAt else { return .none }
@@ -94,10 +91,7 @@ public struct PlaybackPauser: Sendable {
                 stage = .finished
                 return .sendMediaKey
             }
-            guard !playing.isDisjoint(with: playingAtKey) else {
-                stage = .finished
-                return .none
-            }
+            guard !playing.isEmpty else { return waitForNewPlayback(at: now) }
             if keyCount < maxKeyCount {
                 stage = .awaitingRetry(retryAt: now.addingTimeInterval(retryDelay))
                 return .none
@@ -105,6 +99,12 @@ public struct PlaybackPauser: Sendable {
             stage = .finished
             return .giveUp
         }
+    }
+
+    /// The pause worked; playback started again later in the episode gets the key again.
+    private mutating func waitForNewPlayback(at now: Date) -> PlaybackPauserAction {
+        stage = .waiting(keyAllowedAt: now.addingTimeInterval(mediaRemoteGrace))
+        return .none
     }
 
     /// Presses the key and waits to see what it did.
