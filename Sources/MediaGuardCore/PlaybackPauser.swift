@@ -36,8 +36,14 @@ public struct PlaybackPauser: Sendable {
     private let retryDelay: TimeInterval
     private let maxKeyCount = 2
     private var stage = Stage.idle
+    /// This app's process, whose own sound never counts.
+    private let ownPID: Int32?
 
-    public init(mediaRemoteGrace: TimeInterval = 1, verifyDelay: TimeInterval = 1.5, retryDelay: TimeInterval = 3) {
+    public init(
+        ownPID: Int32? = nil,
+        mediaRemoteGrace: TimeInterval = 1, verifyDelay: TimeInterval = 1.5, retryDelay: TimeInterval = 3
+    ) {
+        self.ownPID = ownPID
         self.mediaRemoteGrace = mediaRemoteGrace
         self.verifyDelay = verifyDelay
         self.retryDelay = retryDelay
@@ -51,8 +57,12 @@ public struct PlaybackPauser: Sendable {
         stage = .idle
     }
 
-    public mutating func check(playing: Set<PlayingProcess>, at now: Date, canPostKeys: Bool) -> PlaybackPauserAction {
+    /// Takes what CoreAudio reports as playing now and returns what to do with the key.
+    public mutating func check(
+        playing reportedProcesses: Set<PlayingProcess>, at now: Date, canPostKeys: Bool
+    ) -> PlaybackPauserAction {
         guard canPostKeys else { return .none }
+        let playing = reportedProcesses.filter { $0.pid != ownPID }
         switch stage {
         case .idle, .finished:
             return .none

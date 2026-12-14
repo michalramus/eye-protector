@@ -61,6 +61,14 @@ func stillPlayingRetriesOnceThenGivesUp() {
     #expect(actions == [.sendMediaKey, .none, .none, .sendMediaKey, .giveUp, .none, .none])
 }
 
+@Test("Sound from our own process does not count as playing")
+func ownPIDExcluded() {
+    let ownProcess = PlayingProcess(pid: 42, bundleID: "")
+    var pauser = PlaybackPauser(ownPID: 42)
+    pauser.begin(at: episodeStart)
+    #expect(pauser.check(playing: [ownProcess], at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .none)
+}
+
 @Test("Ending the episode stops keys; the next episode starts fresh")
 func endResetsEpisode() {
     var pauser = PlaybackPauser()
