@@ -73,25 +73,35 @@ func stillPlayingGetsNoSecondKey() {
     #expect(actions == [.sendMediaKey, .none, .none, .none, .none, .none, .none])
 }
 
-@Test("Sound from our own process does not count as playing")
-func ownPIDExcluded() {
-    let ownProcess = PlayingProcess(pid: 42, bundleID: "")
-    var pauser = PlaybackPauser(ownPID: 42)
-    pauser.begin(at: episodeStart)
-    #expect(pauser.check(playing: [ownProcess], at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .none)
-}
-
-@Test("Sound from the shield apps and always-on system processes does not count")
-func ignoredBundleIDsExcluded() {
-    let ignoredProcesses: Set<PlayingProcess> = [
+@Test("Sound from apps that are not media apps does not count")
+func nonMediaAppsDoNotCount() {
+    let nonMediaProcesses: Set<PlayingProcess> = [
         PlayingProcess(pid: 300, bundleID: "com.michalramus.curfew"),
-        PlayingProcess(pid: 301, bundleID: "com.michalramus.eyeprotector"),
-        PlayingProcess(pid: 302, bundleID: "systemsoundserverd"),
-        PlayingProcess(pid: 303, bundleID: "com.apple.accessibility.heard"),
+        PlayingProcess(pid: 301, bundleID: "systemsoundserverd"),
+        PlayingProcess(pid: 302, bundleID: "com.apple.mail"),
+        PlayingProcess(pid: 303, bundleID: ""),
     ]
     var pauser = PlaybackPauser()
     pauser.begin(at: episodeStart)
-    #expect(pauser.check(playing: ignoredProcesses, at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .none)
+    #expect(pauser.check(playing: nonMediaProcesses, at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .none)
+}
+
+@Test("A notification sound after the key is no reason to undo it")
+func nonMediaSoundAfterKeyIsNotUndone() {
+    let notification = PlayingProcess(pid: 400, bundleID: "com.apple.mail")
+    var pauser = PlaybackPauser()
+    pauser.begin(at: episodeStart)
+    #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .sendMediaKey)
+    #expect(pauser.check(playing: [notification], at: episodeStart.addingTimeInterval(2.5), canPostKeys: true) == .none)
+}
+
+@Test("Media apps count by exact bundle id or as a helper under it")
+func mediaAppsMatchByBundleID() {
+    #expect(PlaybackPauser.isMediaApp("org.mozilla.firefox"))
+    #expect(PlaybackPauser.isMediaApp("com.google.Chrome.helper"))
+    #expect(PlaybackPauser.isMediaApp("com.spotify.client.helper"))
+    #expect(!PlaybackPauser.isMediaApp("org.mozilla.firefoxdeveloper"))
+    #expect(!PlaybackPauser.isMediaApp("com.apple.Safari.SafeBrowsing.Service.x"))
 }
 
 @Test("Ending the episode stops keys; the next episode starts fresh")

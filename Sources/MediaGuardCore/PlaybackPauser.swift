@@ -37,26 +37,34 @@ public struct PlaybackPauser: Sendable {
     private let restartQuietTime: TimeInterval = 3
     /// How many checks in a row must see playing before a new start gets the key.
     private let restartPlayingCheckCount = 2
-    /// The shield apps and system processes that may make sound without being media; see the README.
-    public static let ignoredBundleIDs: Set<String> = [
-        "com.michalramus.eyeprotector",
-        "com.michalramus.curfew",
-        "systemsoundserverd",
-        "com.apple.PowerChime",
-        "com.apple.accessibility.heard",
-        "com.apple.CoreSpeech",
-        "com.apple.audio.Core-Audio-Driver-Service.helper",
+    /// Browser, music and video apps whose sound counts as playing; see the README.
+    public static let mediaBundleIDs: Set<String> = [
+        "org.mozilla.firefox",
+        "com.apple.Safari",
+        "com.apple.Music",
+        "com.apple.TV",
+        "org.videolan.vlc",
+        "com.colliderli.iina",
     ]
 
-    private var stage = Stage.idle
-    /// This app's process, whose own sound never counts.
-    private let ownPID: Int32?
+    /// Media apps whose sound may come from a helper process named under their bundle id.
+    public static let mediaBundleIDFamilies: Set<String> = [
+        "com.google.Chrome",
+        "com.brave.Browser",
+        "company.thebrowser.Browser",
+        "com.microsoft.edgemac",
+        "com.spotify.client",
+    ]
 
-    public init(
-        ownPID: Int32? = nil,
-        mediaRemoteGrace: TimeInterval = 1, verifyDelay: TimeInterval = 1.5
-    ) {
-        self.ownPID = ownPID
+    /// True for a bundle id on the media lists, or a helper of one of the families.
+    public static func isMediaApp(_ bundleID: String) -> Bool {
+        if mediaBundleIDs.contains(bundleID) { return true }
+        return mediaBundleIDFamilies.contains { bundleID == $0 || bundleID.hasPrefix($0 + ".") }
+    }
+
+    private var stage = Stage.idle
+
+    public init(mediaRemoteGrace: TimeInterval = 1, verifyDelay: TimeInterval = 1.5) {
         self.mediaRemoteGrace = mediaRemoteGrace
         self.verifyDelay = verifyDelay
     }
@@ -74,7 +82,7 @@ public struct PlaybackPauser: Sendable {
         playing reportedProcesses: Set<PlayingProcess>, at now: Date, canPostKeys: Bool
     ) -> PlaybackPauserAction {
         guard canPostKeys else { return .none }
-        let playing = reportedProcesses.filter { $0.pid != ownPID && !Self.ignoredBundleIDs.contains($0.bundleID) }
+        let playing = reportedProcesses.filter { Self.isMediaApp($0.bundleID) }
         switch stage {
         case .idle, .gaveUp:
             return .none

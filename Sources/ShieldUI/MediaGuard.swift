@@ -62,7 +62,7 @@ private final class MediaGuardWorker: @unchecked Sendable {
     /// Only touched on `queue`, like `pauseCadence`.
     private var holdSync = HoldSync()
     private var pauseCadence = PauseCadence(interval: 30)
-    private var playbackPauser = PlaybackPauser(ownPID: getpid())
+    private var playbackPauser = PlaybackPauser()
     private var hasRequestedPostAccess = false
 
     init(holder: String, store: MediaGuardStore) {
