@@ -98,18 +98,18 @@ public struct PlaybackPauser: Sendable {
     public mutating func check(
         playing reportedProcesses: Set<PlayingProcess>, at now: Date, canPostKeys: () -> Bool
     ) -> PlaybackPauserAction {
-        let playing = reportedProcesses.filter { Self.isMediaApp($0.bundleID) }
+        let playingMediaProcesses = reportedProcesses.filter { Self.isMediaApp($0.bundleID) }
         switch stage {
         case .idle, .gaveUp:
             return .none
         case .watching(var afterKey):
             // A media app that was quiet started soon after the key, so press again to stop it.
-            if now.timeIntervalSince(afterKey.keySentAt) <= undoWindow, !playing.isSubset(of: afterKey.playingAtKey) {
+            if now.timeIntervalSince(afterKey.keySentAt) <= undoWindow, !playingMediaProcesses.isSubset(of: afterKey.playingAtKey) {
                 guard canPostKeys() else { return .none }
                 stage = .gaveUp
                 return .sendMediaKey
             }
-            guard !playing.isEmpty else {
+            guard !playingMediaProcesses.isEmpty else {
                 let quietStart = afterKey.quietSince ?? now
                 afterKey.quietSince = quietStart
                 afterKey.isRestartArmed = now.timeIntervalSince(quietStart) >= restartQuietTime
@@ -128,10 +128,10 @@ public struct PlaybackPauser: Sendable {
                 stage = .watching(afterKey)
                 return .none
             }
-            return sendKey(playing: playing, at: now, canPostKeys: canPostKeys)
+            return sendKey(playingMediaProcesses: playingMediaProcesses, at: now, canPostKeys: canPostKeys)
         case .waiting(let keyAllowedAt, let playingSince):
             guard now >= keyAllowedAt else { return .none }
-            guard !playing.isEmpty else {
+            guard !playingMediaProcesses.isEmpty else {
                 stage = .waiting(keyAllowedAt: keyAllowedAt, playingSince: nil)
                 return .none
             }
@@ -140,16 +140,16 @@ public struct PlaybackPauser: Sendable {
                 stage = .waiting(keyAllowedAt: keyAllowedAt, playingSince: playingStart)
                 return .none
             }
-            return sendKey(playing: playing, at: now, canPostKeys: canPostKeys)
+            return sendKey(playingMediaProcesses: playingMediaProcesses, at: now, canPostKeys: canPostKeys)
         }
     }
 
     /// Presses the key and watches what it did.
     private mutating func sendKey(
-        playing: Set<PlayingProcess>, at now: Date, canPostKeys: () -> Bool
+        playingMediaProcesses: Set<PlayingProcess>, at now: Date, canPostKeys: () -> Bool
     ) -> PlaybackPauserAction {
         guard canPostKeys() else { return .none }
-        stage = .watching(AfterKey(keySentAt: now, playingAtKey: playing))
+        stage = .watching(AfterKey(keySentAt: now, playingAtKey: playingMediaProcesses))
         return .sendMediaKey
     }
 }
