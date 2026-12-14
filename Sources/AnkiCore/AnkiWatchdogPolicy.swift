@@ -35,7 +35,13 @@ public struct AnkiWatchdogPolicy: Sendable {
     /// Least time between two launches.
     public static let launchInterval: TimeInterval = 60
 
+    /// Failed pings in a row that make Anki count as stuck.
+    public static let failureLimit = 2
+    /// How long Anki must have run before it may be restarted.
+    public static let startupGrace: TimeInterval = 60
+
     private var lastLaunchTime: Date?
+    private var failedPingCount = 0
 
     public init() {}
 
@@ -47,6 +53,10 @@ public struct AnkiWatchdogPolicy: Sendable {
             }
             lastLaunchTime = observation.now
             return .launch
+        }
+        failedPingCount += 1
+        if failedPingCount >= Self.failureLimit, observation.ankiUptime >= Self.startupGrace {
+            return .restart
         }
         return .none
     }

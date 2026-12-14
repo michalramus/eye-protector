@@ -62,3 +62,14 @@ func launchIsRateLimited() {
     #expect(earlyAction == .none)
     #expect(lateAction == .launch)
 }
+
+@Test("Two failed pings restart Anki that has run for 60 s, one does not")
+func twoFailuresRestart() {
+    var policy = AnkiWatchdogPolicy()
+
+    let firstAction = policy.decide(makeObservation(ankiUptime: 60))
+    let secondAction = policy.decide(makeObservation(ankiUptime: 65, secondsAfterStart: 5))
+
+    #expect(firstAction == .none)
+    #expect(secondAction == .restart)
+}
