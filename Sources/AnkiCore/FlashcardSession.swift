@@ -29,6 +29,29 @@ public struct FlashcardSession: Equatable, Sendable {
         showNextQuestion()
     }
 
+    /// Swaps in a reloaded version of the card on screen, keeping the side shown.
+    public mutating func replaceCurrentCard(with card: AnkiCard) {
+        switch state {
+        case .showingQuestion(let shownCard) where shownCard.cardId == card.cardId:
+            state = .showingQuestion(card)
+        case .showingAnswer(let shownCard) where shownCard.cardId == card.cardId:
+            state = .showingAnswer(card)
+        default:
+            break
+        }
+    }
+
+    /// Ids of the cards still waiting that belong to the note.
+    public func getQueuedCardIds(forNoteId noteId: Int) -> [Int] {
+        pendingCards.filter { $0.noteId == noteId }.map(\.cardId)
+    }
+
+    /// Swaps in a reloaded version of a card that is still waiting.
+    public mutating func replaceQueuedCard(with card: AnkiCard) {
+        guard let queuedIndex = pendingCards.firstIndex(where: { $0.cardId == card.cardId }) else { return }
+        pendingCards[queuedIndex] = card
+    }
+
     private mutating func showNextQuestion() {
         state = pendingCards.isEmpty ? .finished : .showingQuestion(pendingCards.removeFirst())
     }

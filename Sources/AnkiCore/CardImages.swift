@@ -61,7 +61,8 @@ public func inlineCardImages(
         question: inlineImages(in: card.question, imageData: imageData),
         answer: inlineImages(in: card.answer, imageData: imageData),
         css: card.css,
-        deckName: card.deckName
+        deckName: card.deckName,
+        noteId: card.noteId
     )
 }
 

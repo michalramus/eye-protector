@@ -102,6 +102,11 @@ display.
    Anki syncs after the last card. Card HTML runs without scripts or remote
    content. Pictures from Anki's media folder show (PNG, JPEG, GIF, WebP, SVG,
    BMP, up to 5 MB per card); audio is not supported.
+4. Press E (or click Edit) to edit the card's note: every field shows its raw
+   HTML. Cmd+Return or Cmd+S saves (only changed fields are sent, the card
+   then reloads on the same side, other waiting cards of the note refresh too), Tab moves between fields, Esc cancels (a second Esc discards unsaved changes). Space, 1–4 and E do not act
+   while editing. If Anki cannot be reached the error shows and your text is
+   kept. An edit is not a grade.
 
 If Anki is not running, has no due cards, or does not answer within 3 s, the
 session starts as usual. If only the pictures are not loaded by then, the

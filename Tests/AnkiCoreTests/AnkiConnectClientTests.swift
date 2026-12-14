@@ -102,14 +102,14 @@ func malformedReplyIsTyped() async {
 func cardsInfoDecodes() async throws {
     let reply = """
     {"result":[{"cardId":7,"question":"<b>Q</b>","answer":"<b>A</b>","css":".card{}",\
-    "deckName":"Spanish","fields":{"Front":{"value":"x","order":0}},"ord":0}],"error":null}
+    "deckName":"Spanish","note":55,"fields":{"Front":{"value":"x","order":0}},"ord":0}],"error":null}
     """
     let transport = FakeTransport(replies: [makeReply(reply)])
     let client = AnkiConnectClient(transport: transport)
 
     let cards = try await client.fetchCardsInfo(cardIds: [7])
 
-    #expect(cards == [AnkiCard(cardId: 7, question: "<b>Q</b>", answer: "<b>A</b>", css: ".card{}", deckName: "Spanish")])
+    #expect(cards == [AnkiCard(cardId: 7, question: "<b>Q</b>", answer: "<b>A</b>", css: ".card{}", deckName: "Spanish", noteId: 55)])
     let request = parseJSON(transport.requestBodies[0])
     #expect(request["action"] as? String == "cardsInfo")
     #expect(request["version"] as? Int == 6)

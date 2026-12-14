@@ -57,7 +57,14 @@ final class CycleController {
             },
             submitAnswer: { answer in ankiQueue.enqueueAnswer(answer) },
             syncAnki: { ankiQueue.enqueueSync() },
-            startSession: { [weak self] in self?.send(.startPressed) }
+            startSession: { [weak self] in self?.send(.startPressed) },
+            fetchNote: { noteId in try await ankiClient.fetchNote(noteId: noteId) },
+            saveNoteFields: { noteId, fields in
+                try await ankiClient.updateNoteFields(noteId: noteId, fields: fields)
+            },
+            reloadCard: { cardId in
+                try await reloadCardWithImages(client: ankiClient, cardId: cardId)
+            }
         )
         overlay.model.review = review
         overlay.model.onStart = { [weak self] in
