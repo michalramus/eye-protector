@@ -1,9 +1,12 @@
+import AppKit
 import AudioToolbox
 import CoreAudio
+import CoreGraphics
 import Foundation
 import MediaGuardCore
 
 /// Pauses Now Playing and mutes the output while a shield is up, and restores the output after.
+/// When something still plays, presses the play/pause key, see `PlaybackPauser`.
 ///
 /// All work runs on a private queue so the main thread never waits on the shared lock.
 @MainActor
@@ -59,6 +62,8 @@ private final class MediaGuardWorker: @unchecked Sendable {
     /// Only touched on `queue`, like `pauseCadence`.
     private var holdSync = HoldSync()
     private var pauseCadence = PauseCadence(interval: 30)
+    private var playbackPauser = PlaybackPauser(ownPID: getpid())
+    private var hasRequestedPostAccess = false
 
     init(holder: String, store: MediaGuardStore) {
         self.holder = holder
@@ -66,8 +71,50 @@ private final class MediaGuardWorker: @unchecked Sendable {
     }
 
     func setHolding(_ holding: Bool) {
+        if holdSync.isHoldWanted != holding { startPlaybackEpisode(holding) }
         holdSync.want(holding)
         saveHold()
+    }
+
+    /// Starts or ends the play/pause key attempts for one shield episode.
+    private func startPlaybackEpisode(_ holding: Bool) {
+        guard holding else {
+            playbackPauser.end()
+            return
+        }
+        playbackPauser.begin(at: Date())
+        schedulePlaybackCheck(after: 1)
+    }
+
+    private func schedulePlaybackCheck(after delay: TimeInterval) {
+        queue.asyncAfter(deadline: .now() + delay) { [self] in checkPlayback() }
+    }
+
+    /// Presses play/pause when an app still plays behind the shield, and checks what the key did.
+    private func checkPlayback() {
+        guard holdSync.isHoldWanted == true else { return }
+        let action = playbackPauser.check(playing: AudioProcesses.readPlaying(), at: Date(), canPostKeys: canPostKeys())
+        switch action {
+        case .none:
+            break
+        case .sendMediaKey:
+            NSLog("media guard: something still plays, pressing play/pause")
+            MediaKey.postPlayPause()
+            schedulePlaybackCheck(after: 1.5)
+        case .giveUp:
+            NSLog("media guard: still playing after the play/pause key, leaving it muted")
+        }
+    }
+
+    /// True when this app may post key events; asks the user once per launch otherwise.
+    private func canPostKeys() -> Bool {
+        if CGPreflightPostEventAccess() { return true }
+        if !hasRequestedPostAccess {
+            hasRequestedPostAccess = true
+            NSLog("media guard: no Accessibility permission, asking; until then only mute works")
+            CGRequestPostEventAccess()
+        }
+        return false
     }
 
     /// Writes the wanted hold or release; a failure is retried on the next re-check.
@@ -86,6 +133,7 @@ private final class MediaGuardWorker: @unchecked Sendable {
     /// Retries a failed save, silences again while holding, and drops holders whose app died.
     /// Takes the lock only when a dry run on the unlocked record finds something to do.
     func recheck() {
+        checkPlayback()
         if holdSync.needsSave {
             saveHold()
             return
@@ -155,6 +203,85 @@ private enum NowPlaying {
 
     static func pause() {
         _ = sendCommand?(pauseCommand, nil)
+    }
+}
+
+/// Presses the system play/pause media key, which toggles the Now Playing app.
+/// Needs the Accessibility permission; without it the event is dropped.
+private enum MediaKey {
+    /// `NX_KEYTYPE_PLAY`.
+    private static let playKeyCode = 16
+    /// `NX_SUBTYPE_AUX_CONTROL_BUTTONS`.
+    private static let auxControlSubtype: Int16 = 8
+
+    static func postPlayPause() {
+        post(isKeyDown: true)
+        post(isKeyDown: false)
+    }
+
+    private static func post(isKeyDown: Bool) {
+        // `NX_KEYDOWN` and `NX_KEYUP`.
+        let keyState = isKeyDown ? 0xA : 0xB
+        let event = NSEvent.otherEvent(
+            with: .systemDefined,
+            location: .zero,
+            modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(keyState << 8)),
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            subtype: auxControlSubtype,
+            data1: (playKeyCode << 16) | (keyState << 8),
+            data2: -1)
+        event?.cgEvent?.post(tap: .cghidEventTap)
+    }
+}
+
+/// Processes CoreAudio reports as sending sound to an output right now.
+private enum AudioProcesses {
+    static func readPlaying() -> Set<PlayingProcess> {
+        var playingProcesses = Set<PlayingProcess>()
+        for processID in readProcessIDs() {
+            let isRunningOutput: UInt32? = getValue(processID, selector: kAudioProcessPropertyIsRunningOutput)
+            guard isRunningOutput == 1, let pid: pid_t = getValue(processID, selector: kAudioProcessPropertyPID)
+            else { continue }
+            playingProcesses.insert(PlayingProcess(pid: pid, bundleID: readBundleID(processID)))
+        }
+        return playingProcesses
+    }
+
+    private static func readProcessIDs() -> [AudioObjectID] {
+        var address = makeAddress(kAudioHardwarePropertyProcessObjectList)
+        let systemID = AudioObjectID(kAudioObjectSystemObject)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(systemID, &address, 0, nil, &size) == noErr else { return [] }
+        var processIDs = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(systemID, &address, 0, nil, &size, &processIDs) == noErr else { return [] }
+        return Array(processIDs.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
+    }
+
+    /// Empty for a process without a bundle.
+    private static func readBundleID(_ processID: AudioObjectID) -> String {
+        var address = makeAddress(kAudioProcessPropertyBundleID)
+        var bundleID: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(processID, &address, 0, nil, &size, &bundleID) == noErr else { return "" }
+        return bundleID?.takeRetainedValue() as String? ?? ""
+    }
+
+    private static func getValue<Value: BitwiseCopyable>(
+        _ processID: AudioObjectID, selector: AudioObjectPropertySelector
+    ) -> Value? {
+        var address = makeAddress(selector)
+        var size = UInt32(MemoryLayout<Value>.size)
+        let valuePointer = UnsafeMutablePointer<Value>.allocate(capacity: 1)
+        defer { valuePointer.deallocate() }
+        let status = AudioObjectGetPropertyData(processID, &address, 0, nil, &size, valuePointer)
+        return status == noErr ? valuePointer.pointee : nil
+    }
+
+    private static func makeAddress(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(
+            mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
     }
 }
 
