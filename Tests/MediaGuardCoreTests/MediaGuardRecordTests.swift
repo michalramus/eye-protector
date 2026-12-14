@@ -99,3 +99,19 @@ func firstHolderSendsKeys() {
     #expect(record.canSendKeys("curfew"))
     #expect(!record.canSendKeys("eye-protector"))
 }
+
+@Test("When the key sender releases or dies, the other holder takes over on its re-check")
+func keySenderHandsOver() {
+    var record = MediaGuardRecord()
+    _ = record.hold("curfew", pid: 10, output: muted)
+    _ = record.hold("eye-protector", pid: 20, output: muted)
+    _ = record.release("curfew")
+    #expect(!record.canSendKeys("curfew"))
+    _ = record.recheck("eye-protector", pid: 20, output: muted, isPauseDue: false)
+    #expect(record.canSendKeys("eye-protector"))
+
+    _ = record.hold("curfew", pid: 10, output: muted)
+    _ = record.dropHolders { $0 != 20 }
+    _ = record.recheck("curfew", pid: 10, output: muted, isPauseDue: false)
+    #expect(record.canSendKeys("curfew"))
+}

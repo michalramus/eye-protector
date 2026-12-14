@@ -61,6 +61,7 @@ public struct MediaGuardRecord: Codable, Equatable, Sendable {
         _ holder: String, pid: Int32, output: OutputReading, isPauseDue: Bool
     ) -> [MediaGuardAction] {
         holders[holder] = pid
+        keySender = keySender ?? holder
         let silenceActions = silence(output)
         return silenceActions.isEmpty && !isPauseDue ? [] : [.pause] + silenceActions
     }
