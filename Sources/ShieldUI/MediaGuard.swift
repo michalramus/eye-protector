@@ -63,6 +63,8 @@ private final class MediaGuardWorker: @unchecked Sendable {
     private var holdSync = HoldSync()
     private var pauseCadence = PauseCadence(interval: 30)
     private var playbackPauser = PlaybackPauser()
+    /// Changes with every shield up and down, so a check scheduled for an older episode is dropped.
+    private var playbackEpisodeID = 0
     private var hasRequestedPostAccess = false
 
     init(holder: String, store: MediaGuardStore) {
@@ -78,6 +80,7 @@ private final class MediaGuardWorker: @unchecked Sendable {
 
     /// Starts or ends the play/pause key attempts for one shield episode.
     private func startPlaybackEpisode(_ holding: Bool) {
+        playbackEpisodeID += 1
         guard holding else {
             playbackPauser.end()
             return
@@ -86,18 +89,24 @@ private final class MediaGuardWorker: @unchecked Sendable {
         schedulePlaybackCheck(after: 1)
     }
 
+    /// The one chain of playback checks for the current episode; each check schedules the next.
     private func schedulePlaybackCheck(after delay: TimeInterval) {
-        queue.asyncAfter(deadline: .now() + delay) { [self] in checkPlayback() }
+        let episodeID = playbackEpisodeID
+        queue.asyncAfter(deadline: .now() + delay) { [self] in
+            guard episodeID == playbackEpisodeID, holdSync.isHoldWanted == true else { return }
+            let hasSentKey = checkPlayback()
+            schedulePlaybackCheck(after: hasSentKey ? 1.5 : 3)
+        }
     }
 
-    /// Presses play/pause when an app still plays behind the shield, and checks what the key did.
-    private func checkPlayback() {
-        guard holdSync.isHoldWanted == true else { return }
+    /// Presses play/pause when a media app still plays behind the shield; true when it pressed.
+    private func checkPlayback() -> Bool {
+        guard playbackPauser.isCheckDue(at: Date()) else { return false }
         let action = playbackPauser.check(playing: AudioProcesses.readPlaying(), at: Date(), canPostKeys: canPostKeys)
-        guard action == .sendMediaKey else { return }
-        NSLog("media guard: something still plays, pressing play/pause")
+        guard action == .sendMediaKey else { return false }
+        NSLog("media guard: a media app still plays, pressing play/pause")
         MediaKey.postPlayPause()
-        schedulePlaybackCheck(after: 1.5)
+        return true
     }
 
     /// True when this app may post key events; asks the user once per launch otherwise.
@@ -127,7 +136,6 @@ private final class MediaGuardWorker: @unchecked Sendable {
     /// Retries a failed save, silences again while holding, and drops holders whose app died.
     /// Takes the lock only when a dry run on the unlocked record finds something to do.
     func recheck() {
-        checkPlayback()
         if holdSync.needsSave {
             saveHold()
             return
