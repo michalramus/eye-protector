@@ -40,14 +40,22 @@ public struct AnkiWatchdogPolicy: Sendable {
     /// How long Anki must have run before it may be restarted.
     public static let startupGrace: TimeInterval = 60
 
+    /// Least time between two restarts.
+    public static let restartCooldown: TimeInterval = 300
+
     private var lastLaunchTime: Date?
+    private var lastRestartTime: Date?
     private var failedPingCount = 0
 
     public init() {}
 
     public mutating func decide(_ observation: AnkiWatchdogObservation) -> AnkiWatchdogAction {
-        guard observation.isEnabled, observation.isOverlayActive else { return .none }
+        guard observation.isEnabled, observation.isOverlayActive else {
+            failedPingCount = 0
+            return .none
+        }
         if !observation.isAnkiRunning {
+            failedPingCount = 0
             if let lastLaunchTime, observation.now.timeIntervalSince(lastLaunchTime) < Self.launchInterval {
                 return .none
             }
@@ -59,7 +67,13 @@ public struct AnkiWatchdogPolicy: Sendable {
             return .none
         }
         failedPingCount += 1
-        if failedPingCount >= Self.failureLimit, observation.ankiUptime >= Self.startupGrace {
+        let isCoolingDown = lastRestartTime.map {
+            observation.now.timeIntervalSince($0) < Self.restartCooldown
+        } ?? false
+        if failedPingCount >= Self.failureLimit, observation.ankiUptime >= Self.startupGrace, !isCoolingDown {
+            failedPingCount = 0
+            lastRestartTime = observation.now
+            lastLaunchTime = observation.now
             return .restart
         }
         return .none

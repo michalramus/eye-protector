@@ -96,3 +96,44 @@ func youngAnkiIsNotRestarted() {
 
     #expect(actions.allSatisfy { $0 == .none })
 }
+
+@Test("A restart starts fresh: failures restart from zero and the cooldown is 5 min")
+func restartCooldown() {
+    var policy = AnkiWatchdogPolicy()
+
+    _ = policy.decide(makeObservation())
+    let restartAction = policy.decide(makeObservation(secondsAfterStart: 5))
+    // Anki relaunched: old enough again, still failing.
+    let afterFirstFailure = policy.decide(makeObservation(secondsAfterStart: 70))
+    let duringCooldown = policy.decide(makeObservation(secondsAfterStart: 75))
+    let afterCooldown = policy.decide(makeObservation(secondsAfterStart: 305))
+
+    #expect(restartAction == .restart)
+    #expect(afterFirstFailure == .none)
+    #expect(duringCooldown == .none)
+    #expect(afterCooldown == .restart)
+}
+
+@Test("After a restart Anki gets the 60 s grace again")
+func graceAppliesAfterRestart() {
+    var policy = AnkiWatchdogPolicy()
+
+    _ = policy.decide(makeObservation())
+    _ = policy.decide(makeObservation(secondsAfterStart: 5))
+    let actions = (0..<4).map {
+        policy.decide(makeObservation(ankiUptime: Double($0) * 5, secondsAfterStart: 400 + Double($0) * 5))
+    }
+
+    #expect(actions.allSatisfy { $0 == .none })
+}
+
+@Test("Failures do not carry over while the watchdog is off or Anki is closed")
+func failuresResetWhenInactive() {
+    var policy = AnkiWatchdogPolicy()
+
+    _ = policy.decide(makeObservation())
+    _ = policy.decide(makeObservation(isOverlayActive: false, secondsAfterStart: 5))
+    let action = policy.decide(makeObservation(secondsAfterStart: 10))
+
+    #expect(action == .none)
+}
