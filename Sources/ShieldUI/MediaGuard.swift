@@ -93,7 +93,7 @@ private final class MediaGuardWorker: @unchecked Sendable {
     /// Presses play/pause when an app still plays behind the shield, and checks what the key did.
     private func checkPlayback() {
         guard holdSync.isHoldWanted == true else { return }
-        let action = playbackPauser.check(playing: AudioProcesses.readPlaying(), at: Date(), canPostKeys: canPostKeys())
+        let action = playbackPauser.check(playing: AudioProcesses.readPlaying(), at: Date(), canPostKeys: canPostKeys)
         guard action == .sendMediaKey else { return }
         NSLog("media guard: something still plays, pressing play/pause")
         MediaKey.postPlayPause()

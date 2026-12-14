@@ -85,10 +85,10 @@ public struct PlaybackPauser: Sendable {
     }
 
     /// Takes what CoreAudio reports as playing now and returns what to do with the key.
+    /// `canPostKeys` is asked only when a key is about to be sent; without it nothing changes.
     public mutating func check(
-        playing reportedProcesses: Set<PlayingProcess>, at now: Date, canPostKeys: Bool
+        playing reportedProcesses: Set<PlayingProcess>, at now: Date, canPostKeys: () -> Bool
     ) -> PlaybackPauserAction {
-        guard canPostKeys else { return .none }
         let playing = reportedProcesses.filter { Self.isMediaApp($0.bundleID) }
         switch stage {
         case .idle, .gaveUp:
@@ -96,6 +96,7 @@ public struct PlaybackPauser: Sendable {
         case .watching(var afterKey):
             // A media app that was quiet started soon after the key, so press again to stop it.
             if now.timeIntervalSince(afterKey.keySentAt) <= undoWindow, !playing.isSubset(of: afterKey.playingAtKey) {
+                guard canPostKeys() else { return .none }
                 stage = .gaveUp
                 return .sendMediaKey
             }
@@ -118,7 +119,7 @@ public struct PlaybackPauser: Sendable {
                 stage = .watching(afterKey)
                 return .none
             }
-            return sendKey(playing: playing, at: now)
+            return sendKey(playing: playing, at: now, canPostKeys: canPostKeys)
         case .waiting(let keyAllowedAt, let playingSince):
             guard now >= keyAllowedAt else { return .none }
             guard !playing.isEmpty else {
@@ -130,12 +131,15 @@ public struct PlaybackPauser: Sendable {
                 stage = .waiting(keyAllowedAt: keyAllowedAt, playingSince: playingStart)
                 return .none
             }
-            return sendKey(playing: playing, at: now)
+            return sendKey(playing: playing, at: now, canPostKeys: canPostKeys)
         }
     }
 
     /// Presses the key and watches what it did.
-    private mutating func sendKey(playing: Set<PlayingProcess>, at now: Date) -> PlaybackPauserAction {
+    private mutating func sendKey(
+        playing: Set<PlayingProcess>, at now: Date, canPostKeys: () -> Bool
+    ) -> PlaybackPauserAction {
+        guard canPostKeys() else { return .none }
         stage = .watching(AfterKey(keySentAt: now, playingAtKey: playing))
         return .sendMediaKey
     }

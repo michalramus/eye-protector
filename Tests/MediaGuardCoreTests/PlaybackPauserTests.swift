@@ -12,7 +12,7 @@ private func runChecks(
     _ pauser: inout PlaybackPauser, _ timeline: [(Double, Set<PlayingProcess>)], canPostKeys: Bool = true
 ) -> [PlaybackPauserAction] {
     timeline.map { second, playingProcesses in
-        pauser.check(playing: playingProcesses, at: episodeStart.addingTimeInterval(second), canPostKeys: canPostKeys)
+        pauser.check(playing: playingProcesses, at: episodeStart.addingTimeInterval(second), canPostKeys: { canPostKeys })
     }
 }
 
@@ -54,6 +54,20 @@ func noPermissionNoKey() {
     pauser.begin(at: episodeStart)
     let timeline = (1...10).map { (Double($0), Set([browser])) }
     #expect(runChecks(&pauser, timeline, canPostKeys: false).allSatisfy { $0 == .none })
+}
+
+@Test("Permission is asked only when a key is about to be sent")
+func permissionAskedOnlyForKey() {
+    var pauser = PlaybackPauser()
+    pauser.begin(at: episodeStart)
+    var permissionAskCount = 0
+    let canPostKeys = {
+        permissionAskCount += 1
+        return true
+    }
+    _ = pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(1), canPostKeys: canPostKeys)
+    _ = pauser.check(playing: [], at: episodeStart.addingTimeInterval(2.5), canPostKeys: canPostKeys)
+    #expect(permissionAskCount == 0)
 }
 
 @Test("Output before the MediaRemote pause had its second does not count")
