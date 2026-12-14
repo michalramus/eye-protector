@@ -29,6 +29,18 @@ public struct FlashcardSession: Equatable, Sendable {
         showNextQuestion()
     }
 
+    /// Swaps in a reloaded version of the card on screen, keeping the side shown.
+    public mutating func replaceCurrentCard(with card: AnkiCard) {
+        switch state {
+        case .showingQuestion(let shownCard) where shownCard.cardId == card.cardId:
+            state = .showingQuestion(card)
+        case .showingAnswer(let shownCard) where shownCard.cardId == card.cardId:
+            state = .showingAnswer(card)
+        default:
+            break
+        }
+    }
+
     private mutating func showNextQuestion() {
         state = pendingCards.isEmpty ? .finished : .showingQuestion(pendingCards.removeFirst())
     }

@@ -48,6 +48,27 @@ func gradeRejectsBadEase() {
     #expect(session.answers.isEmpty)
 }
 
+@Test("Replacing the current card keeps the side shown and the answers given")
+func replaceCurrentCardKeepsState() {
+    let editedCard = AnkiCard(cardId: 1, question: "new q", answer: "new a", css: "", deckName: "D")
+    var session = FlashcardSession(cards: [makeCard(1)])
+
+    session.replaceCurrentCard(with: editedCard)
+    #expect(session.state == .showingQuestion(editedCard))
+
+    session.revealAnswer()
+    session.replaceCurrentCard(with: editedCard)
+    #expect(session.state == .showingAnswer(editedCard))
+    #expect(session.answers.isEmpty)
+}
+
+@Test("Replacing with a card of another id is ignored")
+func replaceCurrentCardIgnoresOtherCard() {
+    var session = FlashcardSession(cards: [makeCard(1)])
+    session.replaceCurrentCard(with: makeCard(2))
+    #expect(session.state == .showingQuestion(makeCard(1)))
+}
+
 @Test("A session with no cards is finished at once")
 func emptySessionIsFinished() {
     #expect(FlashcardSession(cards: []).state == .finished)
