@@ -23,6 +23,8 @@ private final class Recorder {
     var noteToFetch: Result<AnkiNote, Error> = .success(sampleNote)
     var saveResult: Result<Void, Error> = .success(())
     var reloadResult: Result<AnkiCard, Error> = .success(reloadedCard)
+    var duringSave: (@MainActor () -> Void)?
+    var duringReload: (@MainActor () -> Void)?
 }
 
 @MainActor
@@ -39,12 +41,14 @@ private func makeModel(recorder: Recorder) -> CardEditModel {
         saveFields: { _, changedFields in
             try await MainActor.run {
                 recorder.savedFields.append(changedFields)
+                recorder.duringSave?()
                 try recorder.saveResult.get()
             }
         },
         reloadCard: { cardId in
             try await MainActor.run {
                 recorder.reloadedCardIds.append(cardId)
+                recorder.duringReload?()
                 return try recorder.reloadResult.get()
             }
         },
@@ -198,5 +202,27 @@ func failedReloadRetriesReloadOnly() async {
 
     #expect(recorder.savedFields.count == 1)
     #expect(recorder.reloadedCardIds == [7, 7])
+    #expect(recorder.savedCards == [reloadedCard])
+}
+
+@Test("Text typed while saving is not marked as saved, so a retry still sends it")
+@MainActor
+func editDuringSaveSurvivesFailedReload() async {
+    let recorder = Recorder()
+    recorder.reloadResult = .failure(Boom())
+    let model = makeModel(recorder: recorder)
+    await model.load()
+    model.fields[0].text = "first"
+    recorder.duringSave = { model.fields[0].text = "newer" }
+
+    await model.save()
+
+    #expect(model.fields[0].text == "newer")
+
+    recorder.duringSave = nil
+    recorder.reloadResult = .success(reloadedCard)
+    await model.save()
+
+    #expect(recorder.savedFields == [["Front": "first"], ["Front": "newer"]])
     #expect(recorder.savedCards == [reloadedCard])
 }

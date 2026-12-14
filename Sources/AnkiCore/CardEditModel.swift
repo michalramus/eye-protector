@@ -81,7 +81,10 @@ public final class CardEditModel {
         do {
             if !changedFields.isEmpty {
                 try await saveFields(noteId, changedFields)
-                fields = fields.map { EditableField(name: $0.name, savedText: $0.text, text: $0.text) }
+                fields = fields.map {
+                    guard let sentText = changedFields[$0.name] else { return $0 }
+                    return EditableField(name: $0.name, savedText: sentText, text: $0.text)
+                }
                 hasSavedFields = true
             }
             let savedCard = try await reloadCard(cardId)
