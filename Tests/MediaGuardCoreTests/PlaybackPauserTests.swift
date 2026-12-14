@@ -39,3 +39,14 @@ func keyWaitsForMediaRemotePause() {
     #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(0.5), canPostKeys: true) == .none)
     #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .sendMediaKey)
 }
+
+@Test("Playback that stopped after the key gets no more keys")
+func stoppedAfterKeyIsDone() {
+    var pauser = PlaybackPauser()
+    pauser.begin(at: episodeStart)
+    #expect(pauser.check(playing: [browser], at: episodeStart.addingTimeInterval(1), canPostKeys: true) == .sendMediaKey)
+    for second in 3...20 {
+        let action = pauser.check(playing: [], at: episodeStart.addingTimeInterval(Double(second)), canPostKeys: true)
+        #expect(action == .none)
+    }
+}
