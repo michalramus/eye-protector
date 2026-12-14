@@ -9,6 +9,8 @@ public protocol AnkiTransport: Sendable {
 public struct AnkiConnectClient: Sendable {
     /// How long loading cards may take before the flow skips flashcards.
     public static let loadTimeout: Duration = .seconds(3)
+    /// How long a watchdog ping may take.
+    public static let pingTimeout: Duration = .seconds(2)
     /// How long recording grades may take.
     public static let writeTimeout: Duration = .seconds(15)
     /// How long a sync may take.
@@ -18,6 +20,11 @@ public struct AnkiConnectClient: Sendable {
 
     public init(transport: any AnkiTransport) {
         self.transport = transport
+    }
+
+    /// Succeeds when AnkiConnect answers the cheap `version` action.
+    public func ping() async throws {
+        let _: Int = try await call("version", params: [:], timeout: Self.pingTimeout)
     }
 
     /// Ids of the due cards in the deck; an empty deck name means all decks.

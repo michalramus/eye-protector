@@ -242,3 +242,24 @@ func retrieveMediaFileErrors() async {
     let garbageClient = AnkiConnectClient(transport: FakeTransport(replies: [makeReply(#"{"result":"!!!","error":null}"#)]))
     await #expect(throws: AnkiError.invalidResponse) { try await garbageClient.retrieveMediaFile(filename: "a.png") }
 }
+
+@Test("ping sends a version 6 version request with the ping timeout")
+func pingRequest() async throws {
+    let transport = FakeTransport(replies: [makeReply(#"{"result":6,"error":null}"#)])
+    let client = AnkiConnectClient(transport: transport)
+
+    try await client.ping()
+
+    let request = parseJSON(try #require(transport.requestBodies.first))
+    #expect(request["action"] as? String == "version")
+    #expect(request["version"] as? Int == 6)
+    #expect(transport.requestTimeouts == [AnkiConnectClient.pingTimeout])
+}
+
+@Test("ping fails when the transport fails")
+func pingTransportFailure() async {
+    let transport = FakeTransport(replies: [.failure(URLError(.cannotConnectToHost))])
+    let client = AnkiConnectClient(transport: transport)
+
+    await #expect(throws: AnkiError.transport) { try await client.ping() }
+}
