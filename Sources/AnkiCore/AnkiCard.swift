@@ -5,13 +5,31 @@ public struct AnkiCard: Equatable, Sendable, Decodable {
     public let answer: String
     public let css: String
     public let deckName: String
+    /// Id of the note the card belongs to; 0 when Anki did not say.
+    public let noteId: Int
 
-    public init(cardId: Int, question: String, answer: String, css: String, deckName: String) {
+    private enum CodingKeys: String, CodingKey {
+        case cardId, question, answer, css, deckName
+        case noteId = "note"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        cardId = try container.decode(Int.self, forKey: .cardId)
+        question = try container.decode(String.self, forKey: .question)
+        answer = try container.decode(String.self, forKey: .answer)
+        css = try container.decode(String.self, forKey: .css)
+        deckName = try container.decode(String.self, forKey: .deckName)
+        noteId = try container.decodeIfPresent(Int.self, forKey: .noteId) ?? 0
+    }
+
+    public init(cardId: Int, question: String, answer: String, css: String, deckName: String, noteId: Int = 0) {
         self.cardId = cardId
         self.question = question
         self.answer = answer
         self.css = css
         self.deckName = deckName
+        self.noteId = noteId
     }
 }
 
