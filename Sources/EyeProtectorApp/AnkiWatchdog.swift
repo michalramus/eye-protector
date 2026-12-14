@@ -73,7 +73,7 @@ final class AnkiWatchdog: Sendable {
                 await launchAndRecord()
             case .restart:
                 Self.logger.info("anki running \(Int(ankiUptime))s without AnkiConnect, restarting")
-                await Self.restartAnki()
+                await restartAnki()
                 await launchAndRecord()
             }
             try? await Task.sleep(for: .seconds(pingDelay))
@@ -136,6 +136,7 @@ final class AnkiWatchdog: Sendable {
 
     /// Launches Anki and tells the policy whether it worked, so failures back off.
     private func launchAndRecord() async {
+        guard isWanted() else { return }
         let isLaunched = await Self.launchAnki()
         let nextLaunchInterval = state.withLock { state in
             if isLaunched {
@@ -171,15 +172,16 @@ final class AnkiWatchdog: Sendable {
     }
 
     /// Quits Anki gracefully and kills it after the timeout.
-    private static func restartAnki() async {
-        if let runningAnki = findRunningAnki() {
+    /// Stops waiting, and never force-kills, once the overlay is gone.
+    private func restartAnki() async {
+        if let runningAnki = Self.findRunningAnki() {
             runningAnki.terminate()
-            let quitDeadline = ContinuousClock.now + quitTimeout
-            while !runningAnki.isTerminated, ContinuousClock.now < quitDeadline {
-                try? await Task.sleep(for: quitPollInterval)
+            let quitDeadline = ContinuousClock.now + Self.quitTimeout
+            while !runningAnki.isTerminated, ContinuousClock.now < quitDeadline, isWanted() {
+                try? await Task.sleep(for: Self.quitPollInterval)
             }
-            if !runningAnki.isTerminated {
-                logger.error("anki did not quit in time, force terminating")
+            if !runningAnki.isTerminated, isWanted() {
+                Self.logger.error("anki did not quit in time, force terminating")
                 runningAnki.forceTerminate()
                 try? await Task.sleep(for: .seconds(2))
             }
