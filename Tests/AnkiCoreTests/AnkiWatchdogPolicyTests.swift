@@ -1,0 +1,33 @@
+import Foundation
+import Testing
+
+@testable import AnkiCore
+
+private let startTime = Date(timeIntervalSinceReferenceDate: 1_000_000)
+
+private func makeObservation(
+    isEnabled: Bool = true,
+    isOverlayActive: Bool = true,
+    isAnkiRunning: Bool = true,
+    ankiUptime: TimeInterval = 600,
+    isPingOK: Bool = false,
+    secondsAfterStart: TimeInterval = 0
+) -> AnkiWatchdogObservation {
+    AnkiWatchdogObservation(
+        isEnabled: isEnabled,
+        isOverlayActive: isOverlayActive,
+        isAnkiRunning: isAnkiRunning,
+        ankiUptime: ankiUptime,
+        isPingOK: isPingOK,
+        now: startTime.addingTimeInterval(secondsAfterStart)
+    )
+}
+
+@Test("A disabled watchdog does nothing")
+func disabledDoesNothing() {
+    var policy = AnkiWatchdogPolicy()
+
+    let action = policy.decide(makeObservation(isEnabled: false, isAnkiRunning: false))
+
+    #expect(action == .none)
+}
